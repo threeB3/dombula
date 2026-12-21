@@ -7,6 +7,7 @@ const B = 'http://127.0.0.1:8787', out = process.argv[2] || '/home/claude/test';
   const mk = async (w, h, tag) => { const c = await br.newContext({ viewport: { width: w, height: h } }); const p = await c.newPage(); p.on('pageerror', (e) => errs.push(tag + ' PE ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource/.test(m.text())) errs.push(tag + ' CE ' + m.text().slice(0, 160)); }); await p.route('**/*', (r) => (r.request().url().startsWith(B) ? r.continue() : r.abort())); return p; };
   const host = await mk(1024, 1366, 'host');
   await host.goto(B + '/'); await host.click('#goSetup'); await host.waitForTimeout(200); await host.screenshot({ path: out + '/a1-setup.png' });
+  if (process.env.POOL) { await host.click('.mode:nth-child(2)'); await host.waitForTimeout(100); await host.click('.sw:has-text("Evet")'); await host.waitForTimeout(100); await host.fill('input.num', '50'); for (const t of ['Altın top', 'Hırsız top']) { await host.click(`.sw[aria-label="${t}"]`); await host.waitForTimeout(80); await host.click(`button[aria-label="${t} artır"]`); await host.waitForTimeout(80); await host.click(`button[aria-label="${t} artır"]`); await host.waitForTimeout(80); } await host.screenshot({ path: out + '/a1b-setup-pool.png', fullPage: true }); }
   await host.click('.setup .btn.primary'); await host.waitForURL(/\/kure\//); await host.waitForTimeout(500);
   const code = host.url().split('/').pop(); console.log('room', code);
   const names = ['Can', 'İldem', 'Deniz'], ph = [];

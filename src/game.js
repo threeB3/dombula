@@ -67,13 +67,20 @@ const cleanText = (t, max) => String(t ?? '').replace(/[\u0000-\u001f<>]/g, '').
 // mode 'klasik': 1., 2. ve 3. tombala; ödül basamağa bağlıdır.
 // Özel toplar (altın, hırsız, takas) iki modda da açılıp kapatılabilir; 0 kapalı demektir.
 export const MAX_PLAYERS = 25;
+// Havuz ağırlıkları: 1., 2., 3. tombala ve her altın top.
+const POOL_W = [20, 30, 50], POOL_GOLD = 5;
 export function normalizeRules(input = {}) {
   const thief = (d) => clampInt(input.thief, 0, 4, d), swap = (d) => clampInt(input.swap, 0, 3, d);
   if (input.mode === 'klasik') {
     const d = ['1. Tombala', '2. Tombala', '3. Tombala'];
-    const labels = d.map((x, i) => cleanText(input.labels?.[i], 28) || x);
-    const golden = clampInt(input.golden, 0, 5, 0);
-    return { mode: 'klasik', stages: [1, 2, 5], pick: false, gifts: 3 + golden, golden, thief: thief(0), swap: swap(0), labels, goldLabel: cleanText(input.goldLabel, 28) || 'Altın top ödülü' };
+    const golden = clampInt(input.golden, 0, 15, 0);
+    // Ödül havuzu: kart başı katkı x oyuncu sayısı. Uygulama parayı tutmaz, yalnızca payları hesaplar.
+    const fee = input.pool ? clampInt(input.fee, 1, 1000000, 0) : 0;
+    const pool = fee ? { fee, unit: cleanText(input.unit, 6) || 'TL' } : null;
+    const labels = d.map((x, i) => (pool ? x : cleanText(input.labels?.[i], 28) || x));
+    const W = POOL_W.reduce((a, b) => a + b, 0) + POOL_GOLD * golden, pct = (w) => Math.round(w * 1000 / W) / 10;
+    return { mode: 'klasik', stages: [1, 2, 5], pick: false, gifts: 3 + golden, golden, thief: clampInt(input.thief, 0, 15, 0), swap: clampInt(input.swap, 0, 15, 0), labels,
+      goldLabel: pool ? 'Altın top' : cleanText(input.goldLabel, 28) || 'Altın top ödülü', pool, shares: pool ? { rows: POOL_W.map(pct), golden: pct(POOL_GOLD) } : null };
   }
   const gifts = clampInt(input.gifts, 5, 16, 8);
   return { mode: 'parti', stages: [1, 2, 3, 4, 5], pick: true, gifts, golden: gifts - 5, thief: thief(2), swap: swap(1), labels: [] };
@@ -96,6 +103,9 @@ const ST = (s, pid) => { s.stats = s.stats || {}; return (s.stats[pid] = s.stats
 const P = (s, pid) => s.players.find((p) => p.id === pid);
 const drawnSet = (s) => new Set(s.drawn);
 const prizeCount = (s, pid) => s.prizes.filter((g) => g.owner === pid).length;
+const award = (s, g, pid) => { g.owner = pid; if (s.pool) { g.held = g.amt; s.money[pid] = (s.money[pid] || 0) + g.amt; } };
+// Hırsızın alabileceği ödüller. Havuzlu oyunda yalnızca tombala ödüllerinin yarısı alınır.
+const stealable = (s, pid) => s.prizes.filter((g) => g.owner && g.owner !== pid && (!s.pool || (g.kind === 'row' && g.held >= 2)));
 const holders = (s, n) => s.players.filter((p) => p.card && makeCard(p.card).nums.includes(n));
 const heldNumbers = (s) => new Set(s.players.flatMap((p) => (p.card ? makeCard(p.card).nums : [])));
 const undrawn = (s) => s.order.slice(s.drawn.length);
@@ -149,6 +159,13 @@ export function start(s) {
   if (s.players.length < 2) fail('Başlamak için en az 2 oyuncu gerekli.');
   if (s.players.some((p) => p.status !== 'hazır')) fail('Herkes hazır olmadan oyun başlayamaz.');
   s.phase = 'game'; s.order = shuffled(Array.from({ length: 90 }, (_, i) => i + 1)); s.drawn = [];
+  if (s.rules.pool) {     // havuz oyuncu sayısı belli olunca hesaplanır; küsurat 3. tombalaya eklenir
+    const { fee, unit } = s.rules.pool, total = fee * s.players.length, w = s.prizes.map((g) => (g.kind === 'row' ? POOL_W[g.n - 1] : POOL_GOLD)), W = w.reduce((a, b) => a + b, 0);
+    s.prizes.forEach((g, i) => { g.amt = Math.floor(total * w[i] / W); g.held = 0; });
+    s.prizes[2].amt += total - s.prizes.reduce((a, g) => a + g.amt, 0);
+    s.prizes.forEach((g) => { g.label = `${g.label} · ${g.amt} ${unit}`; });
+    s.pool = { total, unit, fee, extra: 0, undistributed: 0 }; s.money = {}; s.players.forEach((p) => { s.money[p.id] = 0; });
+  }
   emit(s, { type: 'start' });
 }
 
@@ -177,7 +194,7 @@ function rehide(s, type) {
 // Paket seçimi olmayan modda altın top ödülü doğrudan verilir.
 function giveGolden(s, pid) {
   const g = s.prizes.find((x) => x.kind === 'golden' && !x.owner); if (!g) return;
-  g.owner = pid; ST(s, pid).gold++; emit(s, { type: 'award', pid, n: g.n, source: 'golden' });
+  award(s, g, pid); ST(s, pid).gold++; emit(s, { type: 'award', pid, n: g.n, source: 'golden' });
 }
 
 // ---------- düello ----------
@@ -251,7 +268,7 @@ export function draw(s, now) {
     else if (hs.length > 1) startDuel(s, 'golden', hs.map((p) => p.id), s.revealAt + T.duelLead);
     else { ev.lost = true; if (!rehide(s, 'golden')) s.goldenLost++; }
   } else if (special === 'thief') {
-    const el = holders(s, n).filter((p) => s.prizes.some((g) => g.owner && g.owner !== p.id));
+    const el = holders(s, n).filter((p) => stealable(s, p.id).length);
     if (el.length === 1) s.pending = { pid: el[0].id, kind: 'steal', source: 'thief', deadline: s.revealAt + T.pick };
     else if (el.length > 1) startDuel(s, 'thief', el.map((p) => p.id), s.revealAt + T.duelLead);
     else { ev.escaped = true; ev.hidden = rehide(s, 'thief'); }
@@ -297,7 +314,7 @@ export function check(s, pid, now) {
   s.players.forEach((o) => { if (o.id === pid || !o.card) return; const miss = makeCard(o.card).rows.map((r) => r.filter((n) => n && !dset.has(n)).length).sort((a, b) => a - b).slice(0, need).reduce((a, b) => a + b, 0); if (miss === 1) ST(s, o.id).near++; });
   s.rowPrizes++; s.lastPrizeDraw = s.drawn.length;
   if (s.rules.pick) s.pending = { pid, kind: 'gift', source: 'row', deadline: now + 6000 + T.pick };
-  else { s.prizes[idx].owner = pid; emit(s, { type: 'award', pid, n: s.prizes[idx].n, source: 'row' }); }
+  else { award(s, s.prizes[idx], pid); emit(s, { type: 'award', pid, n: s.prizes[idx].n, source: 'row' }); }
   if (idx === 0) activateSpecials(s);
   settle(s, now);
   return s.check;
@@ -306,7 +323,7 @@ export function check(s, pid, now) {
 // ---------- ödül seçimi ----------
 export function eligiblePrizes(s) {
   const pd = s.pending; if (!pd) return [];
-  return s.prizes.filter((g) => (pd.kind === 'steal' ? g.owner && g.owner !== pd.pid : !g.owner)).map((g) => g.n);
+  return (pd.kind === 'steal' ? stealable(s, pd.pid) : s.prizes.filter((g) => !g.owner)).map((g) => g.n);
 }
 // actor: oyuncu kimliği ya da 'host'. Ev sahibi yalnızca süre dolunca seçebilir.
 export function claim(s, actor, n, now) {
@@ -317,10 +334,13 @@ export function claim(s, actor, n, now) {
   n = Math.floor(Number(n));
   if (!eligiblePrizes(s).includes(n)) fail(pd.kind === 'steal' ? 'Başkasına ait bir ödül seç.' : 'Bu paket alınmış.');
   const g = s.prizes.find((x) => x.n === n), from = g.owner;
-  g.owner = pd.pid; s.pending = null; s.check = null;
+  let cut = 0;
+  if (s.pool && pd.kind === 'steal') { cut = Math.floor(g.held / 2); g.held -= cut; s.money[from] -= cut; s.money[pd.pid] = (s.money[pd.pid] || 0) + cut; g.cuts = [...(g.cuts || []), { pid: pd.pid, amt: cut }]; }
+  else g.owner = pd.pid;
+  s.pending = null; s.check = null;
   if (pd.source === 'thief') { s.thiefLeft = Math.max(0, s.thiefLeft - 1); ST(s, pd.pid).steals++; if (from) ST(s, from).robbed++; }
   if (pd.source === 'golden') ST(s, pd.pid).gold++;
-  emit(s, { type: 'award', pid: pd.pid, n, from, source: pd.source });
+  emit(s, { type: 'award', pid: pd.pid, n, from, source: pd.source, cut });
   settle(s, now);
 }
 
@@ -340,19 +360,24 @@ export function settle(s, now) {
   if (c.length === 1) s.pending = { pid: c[0].id, kind: 'gift', source: 'kalan', deadline: at + T.pick };
   else startDuel(s, 'kalan', c.map((p) => p.id), at + T.duelLead);
 }
-function finish(s, why) { s.phase = 'finished'; s.pending = null; s.duel = null; s.karne = makeKarne(s); emit(s, { type: 'finish', why }); }
+function finish(s, why) {
+  if (s.pool && s.phase === 'game') {   // sahibi çıkmayan paylar 3. tombalayı yapana eklenir; o da yoksa dağıtılmadı diye gösterilir
+    const rest = s.prizes.filter((g) => !g.owner).reduce((a, g) => a + g.amt, 0), big = s.prizes[2];
+    if (rest && big.owner) { s.money[big.owner] += rest; s.pool.extra = rest; } else s.pool.undistributed = rest;
+  }
+  s.phase = 'finished'; s.pending = null; s.duel = null; s.karne = makeKarne(s); emit(s, { type: 'finish', why }); }
 
 // ---------- oyun karnesi ----------
 // Her unvan gerçek sayaçlardan çıkar; metindeki rakamlar oyunda olanlardır.
 const KARNE = [
   ['sampiyon', 'Yılbaşı Şampiyonu', (x) => x.prizes, (x) => x.prizes >= 1, (x) => `Geceyi ${x.prizes} ödülle kapattı. Masanın geri kalanı alkışlamakla yetindi.`],
   ['duello', 'Düello Fatihi', (x) => x.dw * 10 - x.dp, (x) => x.dw >= 1, (x) => `Girdiği ${x.dp} düellonun ${x.dw} tanesini kazandı. Karşısına çıkana acımadı.`],
-  ['gozu', 'Gözü Pakette', (x) => x.steals, (x) => x.steals >= 1, (x) => `${x.steals} ödülü sahibinin elinden aldı. Kimse ona bir şey emanet etmesin.`],
+  ['gozu', 'Gözü Pakette', (x) => x.steals, (x) => x.steals >= 1, (x) => (x.pool ? `${x.steals} tombala ödülünün yarısını kaptı. Kimse ona bir şey emanet etmesin.` : `${x.steals} ödülü sahibinin elinden aldı. Kimse ona bir şey emanet etmesin.`)],
   ['yalanci', 'Yalancı Alarm', (x) => x.fc, (x) => x.fc >= 1, (x) => `${x.fc} kez boşuna "Tombala!" diye bağırdı. Küre hâlâ gülüyor.`],
   ['sontas', 'Son Taş Bükücü', (x) => x.last, (x) => x.last === 1, () => 'Son tombalayı o yaptı ve salonu ayağa kaldırdı.'],
   ['avci', 'Hediye Avcısı', (x) => x.gold, (x) => x.gold >= 1, (x) => `Altın top ${x.gold} kez onun kartına düştü.`],
   ['kilpayi', 'Kıl Payı Kaçıran', (x) => x.near, (x) => x.near >= 1, (x) => `${x.near} kez tek sayıyla kaldı, tombalayı başkası yaptı.`],
-  ['bahtsiz', 'Gecenin Bahtsızı', (x) => x.robbed * 100 + (x.prizes === 0 ? 30 - x.hits : 0), (x) => x.robbed >= 1 || x.prizes === 0, (x) => (x.robbed ? `${x.robbed} ödülü elinden alındı. Şansını seneye sakladı.` : `${x.drawn} top çıktı, ödül ona uğramadı. Bütün şansını seneye sakladı.`)],
+  ['bahtsiz', 'Gecenin Bahtsızı', (x) => x.robbed * 100 + (x.prizes === 0 ? 30 - x.hits : 0), (x) => x.robbed >= 1 || x.prizes === 0, (x) => (x.robbed ? (x.pool ? `Ödülünün yarısı ${x.robbed} kez elinden alındı. Şansını seneye sakladı.` : `${x.robbed} ödülü elinden alındı. Şansını seneye sakladı.`) : `${x.drawn} top çıktı, ödül ona uğramadı. Bütün şansını seneye sakladı.`)],
   ['parmak', 'Işık Hızında Parmak', (x) => (x.latN >= 5 ? -x.lat / x.latN : -1e9), (x) => x.latN >= 5, (x) => `Çıkan sayıyı ortalama ${(x.lat / x.latN / 1000).toFixed(1).replace('.', ',')} saniyede damgaladı.`],
   ['kor', 'Kör Nişancı', (x) => x.dp - x.dw, (x) => x.dp - x.dw >= 1, (x) => `${x.dp - x.dw} düelloda tahmini tutmadı. Soru gelince gözlerini kapatıyor olabilir.`],
   ['sessiz', 'Sessiz Fırtına', (x) => x.prizes, (x) => x.prizes >= 1 && x.fc === 0, (x) => `Hiç boşa bağırmadı, ${x.prizes} ödülü sessizce topladı.`],
@@ -361,7 +386,7 @@ const KARNE = [
 ];
 export function makeKarne(s) {
   const dset = drawnSet(s);
-  const xs = s.players.filter((p) => p.card).map((p) => ({ ...ST(s, p.id), pid: p.id, prizes: prizeCount(s, p.id), hits: makeCard(p.card).nums.filter((n) => dset.has(n)).length, drawn: s.drawn.length, duels: s.duelCount || 0 }));
+  const xs = s.players.filter((p) => p.card).map((p) => ({ ...ST(s, p.id), pid: p.id, prizes: prizeCount(s, p.id), hits: makeCard(p.card).nums.filter((n) => dset.has(n)).length, drawn: s.drawn.length, duels: s.duelCount || 0, pool: !!s.pool }));
   const out = {}, left = new Set(xs.map((x) => x.pid));
   const give = (x, k) => { out[x.pid] = { key: k[0], title: k[1], line: k[4](x), stats: [[String(x.prizes), 'ödül'], [String(x.rows), 'tombala'], [`${x.dw}/${x.dp}`, 'düello']] }; left.delete(x.pid); };
   // 1. tur: her unvan, onu en çok hak eden ve henüz unvanı olmayan oyuncuya
@@ -394,7 +419,7 @@ export function view(s, who) {
     canCheck: s.phase === 'game' && !s.pending && !s.duel && s.rowPrizes < s.rules.stages.length && s.drawn.length > 0 && (s.lastPrizeDraw !== s.drawn.length || cageEmpty(s)),
     pending: s.pending && { ...s.pending, eligible: eligiblePrizes(s) },
     duel: d && { type: d.type, players: d.players, q: q[0], unit: q[2], startsAt: d.startsAt, endsAt: d.endsAt, attempt: d.attempt, answered: Object.keys(d.answers), last: d.last },
-    duelResult: s.duelResult, check: s.check, ev: s.ev, lastDraw: s.lastDraw || null, karne: s.karne || null,
+    duelResult: s.duelResult, check: s.check, ev: s.ev, lastDraw: s.lastDraw || null, karne: s.karne || null, pool: s.pool || null, money: s.money || null,
     stamps: me ? me.stamps : undefined,
   };
 }

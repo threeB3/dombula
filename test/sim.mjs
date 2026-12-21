@@ -45,6 +45,7 @@ function play(rules, nPlayers, style) {
   // görünümde gizli bilgi sızmamalı
   const v = JSON.stringify(G.view(s, { role: 'player', pid: ps[0].id }));
   if (v.includes('"order"') || v.includes('hostToken') || v.includes(ps[1].token)) throw new Error('view leaks secrets');
+  if (s.pool) { const sum = Object.values(s.money).reduce((a, b) => a + b, 0); if (sum + s.pool.undistributed !== s.pool.total || Object.values(s.money).some((v) => v < 0 || !Number.isInteger(v))) throw new Error('havuz tutmuyor ' + JSON.stringify([s.money, s.pool])); stats.pools = (stats.pools || 0) + 1; }
   if (!s.karne || s.players.some((p) => !s.karne[p.id] || !s.karne[p.id].title || /undefined|NaN/.test(s.karne[p.id].line))) throw new Error('karne eksik: ' + JSON.stringify(s.karne));
   for (const k of Object.values(s.karne)) titles[k.title] = (titles[k.title] || 0) + 1;
   stats.games++;
@@ -58,6 +59,7 @@ for (let i = 0; i < 600; i++) {
   const n = 2 + (i % 24), st = styles[i % styles.length];
   play({ mode: 'parti', gifts: 5 + (i % 12), thief: i % 5, swap: i % 4 }, n, st);
   if (i % 2 === 0) play({ mode: 'klasik', labels: ['50 TL', '', 'Bulaşık yok'], golden: i % 6, thief: i % 5, swap: i % 4 }, n, st);
+  play({ mode: 'klasik', pool: true, fee: 1 + (i * 7) % 250, unit: 'TL', golden: i % 16, thief: (i * 3) % 16, swap: i % 9 }, n, st);
 }
 console.log('OK', JSON.stringify(stats));
 console.log('unvanlar', JSON.stringify(titles));
