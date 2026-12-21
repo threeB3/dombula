@@ -11,6 +11,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
 const pad3 = (n) => String(n).padStart(3, '0');
 const fmt = (n) => Number(n).toLocaleString('tr-TR');
+const fmtAns = (n) => (Math.abs(n) < 10000 ? String(n).replace('.', ',') : fmt(n));   // yıllar 2.007 diye yazılmasın
 const halfOf = (held) => { const r = Math.ceil(held / 10 - 0.5) * 5; return r > 0 ? r : held % 5 === 0 ? 0 : Math.floor(held / 2); };   // sunucudaki kuralla aynı
 const PCOL_FALLBACK = '#1B2350';
 function btn(label, cls, fn) { const b = el('button', 'btn ' + (cls || '')); b.textContent = label; if (fn) b.onclick = fn; return b; }
@@ -256,7 +257,7 @@ const nameOf = (s, pid) => (s.players.find((p) => p.id === pid) || {}).name || '
 const colorOf = (s, pid) => (s.players.find((p) => p.id === pid) || {}).color || PCOL_FALLBACK;
 function duelResultHtml(s, r) {
   const u = r.unit ? ' ' + esc(r.unit) : '';
-  return `<div class="qbox">${esc(r.q)}</div><div class="dres">${r.rows.map((x) => `<div class="${x.pid === r.winner ? 'win' : ''}"><span>${esc(x.name)}</span><span>${x.answer === null ? 'Cevap yok' : fmt(x.answer) + u}</span></div>`).join('')}<div class="ans"><span>Doğru cevap</span><span>${fmt(r.correct)}${u}</span></div></div>` +
+  return `<div class="qbox">${esc(r.q)}</div><div class="dres">${r.rows.map((x) => `<div class="${x.pid === r.winner ? 'win' : ''}"><span>${esc(x.name)}</span><span>${x.answer === null ? 'Cevap yok' : fmtAns(x.answer) + u}</span></div>`).join('')}<div class="ans"><span>Doğru cevap</span><span>${fmtAns(r.correct)}${u}</span></div></div>` +
     (r.tie ? '<p><b>Eşitlik. Yeni soru geliyor.</b></p>' : `<p><b>Kazanan: ${esc(nameOf(s, r.winner))}</b> ${r.lottery ? '(kura çekildi)' : '(daha yakın)'}</p>`);
 }
 const DUEL_NAME = { golden: 'ALTIN TOP DÜELLOSU', thief: 'HIRSIZ TOP DÜELLOSU', kalan: 'KALAN PAKET DÜELLOSU' };
@@ -549,7 +550,7 @@ function Player(code) {
       <div class="pick-foot"><div class="err" id="perr"></div><div class="foot-row"><button class="btn butter" id="pRand">Rastgele</button><button class="btn primary" id="pickGo">Bu kartı seç</button></div></div>`;
     const sc = $('cards');
     for (let i = 1; i <= CARD_COUNT; i++) { const s = el('div', 'slide'); s.dataset.id = i; s.appendChild(cardEl(i)); sc.appendChild(s); }
-    const label = () => { const id = pickCurrent(), taken = S.taken.includes(id); $('pNo').textContent = '#' + pad3(id); $('pState').textContent = taken ? 'Alındı' : 'Boşta'; $('pState').classList.toggle('bad', taken); $('pickGo').disabled = taken; };
+    const label = () => { if (!$('pNo') || !$('cards')) return; const id = pickCurrent(), taken = S.taken.includes(id); $('pNo').textContent = '#' + pad3(id); $('pState').textContent = taken ? 'Alındı' : 'Boşta'; $('pState').classList.toggle('bad', taken); $('pickGo').disabled = taken; };
     sc.addEventListener('scroll', () => { cancelAnimationFrame(pickRaf); pickRaf = requestAnimationFrame(label); });
     buildPick.label = label;
     const free = () => { const f = []; for (let i = 1; i <= CARD_COUNT; i++) if (!S.taken.includes(i)) f.push(i); return f[Math.floor(Math.random() * f.length)] || 1; };
