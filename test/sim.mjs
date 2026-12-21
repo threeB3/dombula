@@ -45,7 +45,7 @@ function play(rules, nPlayers, style) {
   // görünümde gizli bilgi sızmamalı
   const v = JSON.stringify(G.view(s, { role: 'player', pid: ps[0].id }));
   if (v.includes('"order"') || v.includes('hostToken') || v.includes(ps[1].token)) throw new Error('view leaks secrets');
-  if (s.pool) { const sum = Object.values(s.money).reduce((a, b) => a + b, 0); if (sum + s.pool.undistributed !== s.pool.total || Object.values(s.money).some((v) => v < 0 || !Number.isInteger(v))) throw new Error('havuz tutmuyor ' + JSON.stringify([s.money, s.pool])); stats.pools = (stats.pools || 0) + 1; }
+  if (s.pool) { const sum = Object.values(s.money).reduce((a, b) => a + b, 0); if (sum + s.pool.undistributed !== s.pool.total || Object.values(s.money).some((v) => v < 0 || !Number.isInteger(v))) throw new Error('havuz tutmuyor ' + JSON.stringify([s.money, s.pool])); if (s.prizes.every((g) => g.amt % 5 === 0) && Object.values(s.money).some((v) => v % 5)) throw new Error('küsurat kaldı ' + JSON.stringify([s.money, s.pool, s.prizes.map((g) => g.amt)])); stats.pools = (stats.pools || 0) + 1; }
   if (!s.karne || s.players.some((p) => !s.karne[p.id] || !s.karne[p.id].title || /undefined|NaN/.test(s.karne[p.id].line))) throw new Error('karne eksik: ' + JSON.stringify(s.karne));
   for (const k of Object.values(s.karne)) titles[k.title] = (titles[k.title] || 0) + 1;
   stats.games++;

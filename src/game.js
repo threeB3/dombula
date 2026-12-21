@@ -105,7 +105,9 @@ const drawnSet = (s) => new Set(s.drawn);
 const prizeCount = (s, pid) => s.prizes.filter((g) => g.owner === pid).length;
 const award = (s, g, pid) => { g.owner = pid; if (s.pool) { g.held = g.amt; s.money[pid] = (s.money[pid] || 0) + g.amt; } };
 // Hırsızın alabileceği ödüller. Havuzlu oyunda yalnızca tombala ödüllerinin yarısı alınır.
-const stealable = (s, pid) => s.prizes.filter((g) => g.owner && g.owner !== pid && (!s.pool || (g.kind === 'row' && g.held >= 2)));
+// Hırsızın alacağı yarı da 5'e yuvarlanır; tam ortadaysa küçük taraf alınır (45 -> 20). 5'in katı olmayan tutarda düz yarı.
+export const halfOf = (held) => { const r = Math.ceil(held / 10 - 0.5) * 5; return r > 0 ? r : held % 5 === 0 ? 0 : Math.floor(held / 2); };
+const stealable = (s, pid) => s.prizes.filter((g) => g.owner && g.owner !== pid && (!s.pool || (g.kind === 'row' && halfOf(g.held) > 0)));
 const holders = (s, n) => s.players.filter((p) => p.card && makeCard(p.card).nums.includes(n));
 const heldNumbers = (s) => new Set(s.players.flatMap((p) => (p.card ? makeCard(p.card).nums : [])));
 const undrawn = (s) => s.order.slice(s.drawn.length);
@@ -161,8 +163,12 @@ export function start(s) {
   s.phase = 'game'; s.order = shuffled(Array.from({ length: 90 }, (_, i) => i + 1)); s.drawn = [];
   if (s.rules.pool) {     // havuz oyuncu sayısı belli olunca hesaplanır; küsurat 3. tombalaya eklenir
     const { fee, unit } = s.rules.pool, total = fee * s.players.length, w = s.prizes.map((g) => (g.kind === 'row' ? POOL_W[g.n - 1] : POOL_GOLD)), W = w.reduce((a, b) => a + b, 0);
-    s.prizes.forEach((g, i) => { g.amt = Math.floor(total * w[i] / W); g.held = 0; });
-    s.prizes[2].amt += total - s.prizes.reduce((a, g) => a + g.amt, 0);
+    // Paylar en yakın 5'e yuvarlanır (41 -> 40, 43 -> 45); artan ya da eksilen 3. tombalaya yansır.
+    const exact = w.map((x) => total * x / W), r5 = exact.map((v) => Math.round(v / 5) * 5);
+    const rest = total - r5.reduce((a, v, i) => (i === 2 ? a : a + v), 0);
+    const ok = rest >= r5[1] && rest > 0;      // küçük havuzda yuvarlama büyük ödülü eritirse yuvarlamadan böl
+    s.prizes.forEach((g, i) => { g.amt = ok ? (i === 2 ? rest : r5[i]) : Math.floor(exact[i]); g.held = 0; });
+    if (!ok) s.prizes[2].amt += total - s.prizes.reduce((a, g) => a + g.amt, 0);
     s.prizes.forEach((g) => { g.label = `${g.label} · ${g.amt} ${unit}`; });
     s.pool = { total, unit, fee, extra: 0, undistributed: 0 }; s.money = {}; s.players.forEach((p) => { s.money[p.id] = 0; });
   }
@@ -335,7 +341,7 @@ export function claim(s, actor, n, now) {
   if (!eligiblePrizes(s).includes(n)) fail(pd.kind === 'steal' ? 'Başkasına ait bir ödül seç.' : 'Bu paket alınmış.');
   const g = s.prizes.find((x) => x.n === n), from = g.owner;
   let cut = 0;
-  if (s.pool && pd.kind === 'steal') { cut = Math.floor(g.held / 2); g.held -= cut; s.money[from] -= cut; s.money[pd.pid] = (s.money[pd.pid] || 0) + cut; g.cuts = [...(g.cuts || []), { pid: pd.pid, amt: cut }]; }
+  if (s.pool && pd.kind === 'steal') { cut = halfOf(g.held); g.held -= cut; s.money[from] -= cut; s.money[pd.pid] = (s.money[pd.pid] || 0) + cut; g.cuts = [...(g.cuts || []), { pid: pd.pid, amt: cut }]; }
   else g.owner = pd.pid;
   s.pending = null; s.check = null;
   if (pd.source === 'thief') { s.thiefLeft = Math.max(0, s.thiefLeft - 1); ST(s, pd.pid).steals++; if (from) ST(s, from).robbed++; }

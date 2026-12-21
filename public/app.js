@@ -11,6 +11,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
 const pad3 = (n) => String(n).padStart(3, '0');
 const fmt = (n) => Number(n).toLocaleString('tr-TR');
+const halfOf = (held) => { const r = Math.ceil(held / 10 - 0.5) * 5; return r > 0 ? r : held % 5 === 0 ? 0 : Math.floor(held / 2); };   // sunucudaki kuralla aynı
 const PCOL_FALLBACK = '#1B2350';
 function btn(label, cls, fn) { const b = el('button', 'btn ' + (cls || '')); b.textContent = label; if (fn) b.onclick = fn; return b; }
 // İki dokunuşla onay: ilk dokunuş soruyu gösterir, ikincisi işlemi yapar.
@@ -222,7 +223,7 @@ function Setup() {
         const unit = el('input', 'txt unit'); unit.maxLength = 6; unit.value = R.k.unit; unit.setAttribute('aria-label', 'Para birimi');
         box.append(fee, unit); row.appendChild(box); p.appendChild(row);
         const W = 100 + 5 * R.k.golden, pc = (w) => String(Math.round(w * 1000 / W) / 10).replace('.', ','), info = el('div', 'poolinfo');
-        const paint = () => { const f = Math.max(1, Math.floor(+fee.value || 0)), u = esc(unit.value.trim() || 'TL'); info.innerHTML = `<b>Paylar</b> 1. Tombala %${pc(20)} · 2. Tombala %${pc(30)} · 3. Tombala %${pc(50)}${R.k.golden ? ` · her altın top %${pc(5)}` : ''}<br>Örnek: 6 kişi oynarsa havuz ${fmt(f * 6)} ${u} olur. Dombula parayı toplamaz ve tutmaz; yalnızca kimin ne kadar kazandığını hesaplar.`; };
+        const paint = () => { const f = Math.max(1, Math.floor(+fee.value || 0)), u = esc(unit.value.trim() || 'TL'); info.innerHTML = `<b>Paylar</b> 1. Tombala %${pc(20)} · 2. Tombala %${pc(30)} · 3. Tombala %${pc(50)}${R.k.golden ? ` · her altın top %${pc(5)}` : ''}<br>Örnek: 6 kişi oynarsa havuz ${fmt(f * 6)} ${u} olur. Tutarlar en yakın 5'e yuvarlanır. Dombula parayı toplamaz ve tutmaz; yalnızca kimin ne kadar kazandığını hesaplar.`; };
         fee.oninput = () => { R.k.fee = Math.max(1, Math.floor(+fee.value || 0)); paint(); }; unit.oninput = () => { R.k.unit = unit.value; paint(); };
         paint(); p.appendChild(info);
       } else ['1. Tombala ödülü', '2. Tombala ödülü', '3. Tombala ödülü'].forEach((t, i) => { const row = el('div', 'opt', `<div><b>${t}</b><span>${i === 2 ? 'Kartın 5 sırasını da dolduran.' : `Kartında ${i + 1} sırayı ilk dolduran.`} Ne yazarsan o görünür.</span></div>`); const inp = el('input', 'txt'); inp.maxLength = 28; inp.placeholder = ['Örn. çikolata', 'Örn. bulaşık yok', 'Örn. büyük ödül'][i]; inp.value = R.labels[i]; inp.setAttribute('aria-label', t); inp.oninput = () => { R.labels[i] = inp.value; }; row.appendChild(inp); p.appendChild(row); });
@@ -697,7 +698,7 @@ function Player(code) {
     const c = el('div', 'count'); c.id = 'gCount'; b.appendChild(c);
     b.appendChild(el('p', '', steal ? (S.rules.pick ? 'Başkasının paketlerinden birine dokun.' : S.pool ? 'Bir tombala ödülüne dokun; yarısı senin olur.' : 'Başkasının kazandığı ödüllerden birine dokun.') : 'Sahipsiz paketlerden birine dokun. İçinde ne olduğunu bilmiyorsun.'));
     const g = el('div', 'gpick');
-    S.prizes.filter((x) => pd.eligible.includes(x.n)).forEach((x) => { const t = el('button', 'gift g' + ((x.n - 1) % 5) + (x.label ? ' label' : ''), x.label ? (S.pool && steal ? `${esc(x.label.split(' · ')[0])}<span class="half">${fmt(Math.floor(x.held / 2))} ${esc(S.pool.unit)}</span>` : esc(x.label)) : `<b>${x.n}</b>`); t.setAttribute('aria-label', x.label || 'Paket ' + x.n); if (x.owner) { const o = el('span', 'own'); o.textContent = nameOf(S, x.owner); o.style.background = colorOf(S, x.owner); t.appendChild(o); } t.onclick = () => { send({ t: 'claim', n: x.n }); Snd.win(); }; g.appendChild(t); });
+    S.prizes.filter((x) => pd.eligible.includes(x.n)).forEach((x) => { const t = el('button', 'gift g' + ((x.n - 1) % 5) + (x.label ? ' label' : ''), x.label ? (S.pool && steal ? `${esc(x.label.split(' · ')[0])}<span class="half">${fmt(halfOf(x.held))} ${esc(S.pool.unit)}</span>` : esc(x.label)) : `<b>${x.n}</b>`); t.setAttribute('aria-label', x.label || 'Paket ' + x.n); if (x.owner) { const o = el('span', 'own'); o.textContent = nameOf(S, x.owner); o.style.background = colorOf(S, x.owner); t.appendChild(o); } t.onclick = () => { send({ t: 'claim', n: x.n }); Snd.win(); }; g.appendChild(t); });
     b.appendChild(g);
   }
 }
