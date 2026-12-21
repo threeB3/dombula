@@ -65,11 +65,14 @@ function applyStamp(root, st) {
 /* ---------- ağ: odaya canlı bağlantı, kopunca yeniden bağlanır ---------- */
 function connect(code, token, on) {
   let ws, closed = false, tries = 0, offset = 0, pingT, queue = [];
+  let got = false, waitEl = null;
+  const waitT = setTimeout(() => { if (got || closed) return; waitEl = document.createElement('div'); waitEl.className = 'center'; waitEl.style.cssText = 'position:fixed;inset:0;background:var(--paper);z-index:50'; waitEl.innerHTML = '<div class="logo">DOMBULA</div><h2>Bağlanıyor…</h2><p>Oda ile canlı bağlantı kuruluyor. Uzun sürerse sayfayı yenile ya da başka bir internet bağlantısı dene.</p>'; document.body.appendChild(waitEl); }, 2500);
+  const arrived = () => { got = true; clearTimeout(waitT); if (waitEl) { waitEl.remove(); waitEl = null; } };
   const open = () => {
     if (closed) return;
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/rooms/${code}/ws?t=${encodeURIComponent(token || '')}`);
     ws.onopen = () => { tries = 0; on.status && on.status(true); queue.splice(0).forEach((m) => ws.send(m)); };
-    ws.onmessage = (e) => { if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.now) offset = m.now - Date.now(); if (m.t === 'state') on.state(m.s); else if (m.t === 'joined') { token = m.token; on.joined && on.joined(m); } else if (m.t === 'err') on.error && on.error(m); };
+    ws.onmessage = (e) => { if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.now) offset = m.now - Date.now(); if (m.t === 'state') { arrived(); on.state(m.s); } else if (m.t === 'joined') { token = m.token; on.joined && on.joined(m); } else if (m.t === 'err') on.error && on.error(m); };
     ws.onclose = () => { on.status && on.status(false); if (!closed) setTimeout(open, Math.min(4000, 300 * 2 ** tries++)); };
     ws.onerror = () => { try { ws.close(); } catch (e) {} };
   };
@@ -80,7 +83,7 @@ function connect(code, token, on) {
   return {
     send(o) { const m = JSON.stringify(o); if (ws && ws.readyState === 1) ws.send(m); else if (queue.length < 20) queue.push(m); },
     now: () => Date.now() + offset,
-    close() { closed = true; clearInterval(pingT); document.removeEventListener('visibilitychange', vis); try { ws.close(); } catch (e) {} },
+    close() { closed = true; clearInterval(pingT); clearTimeout(waitT); if (waitEl) waitEl.remove(); document.removeEventListener('visibilitychange', vis); try { ws.close(); } catch (e) {} },
   };
 }
 
