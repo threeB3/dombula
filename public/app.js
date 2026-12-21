@@ -42,6 +42,43 @@ function confetti(n = 140) {
   (function f(t) { x.clearRect(0, 0, c.width, c.height); if (t - t0 > 3200) return; ps.forEach((p) => { p.x += p.vx; p.y += p.vy; p.vy += 0.08; p.r += 0.15; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * 0.66); x.restore(); }); requestAnimationFrame(f); })(t0);
 }
 
+/* ---------- oyun karnesi: 1080x1920 hikâye görseli ---------- */
+const KARNE_BG = { sampiyon: '#FFD766', duello: '#FF9CC2', gozu: '#B9A5F2', yalanci: '#FF9CC2', sontas: '#8EC5F5', avci: '#FFD766', kilpayi: '#8EC5F5', bahtsiz: '#B9A5F2', parmak: '#43C98B', kor: '#FFD766', sessiz: '#43C98B', hakem: '#8EC5F5', paratoner: '#43C98B' };
+async function karneBlob(name, k) {
+  const W = 1080, H = 1920, INK = '#1B2350', c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  try { await Promise.all([document.fonts.load('400 100px "Lilita One"'), document.fonts.load('400 100px "Dombula Display"', 'ĞŞİ'), document.fonts.load('700 40px "DM Sans"'), document.fonts.load('400 40px "DM Sans"')]); } catch (e) {}
+  const img = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = '/img/maskot.png'; });
+  const D = '"Dombula Display", "Arial Black", sans-serif', L = '"Lilita One", "Arial Black", sans-serif', B = '"DM Sans", system-ui, sans-serif';
+  const rr = (px, py, w, h, r) => { x.beginPath(); x.moveTo(px + r, py); x.arcTo(px + w, py, px + w, py + h, r); x.arcTo(px + w, py + h, px, py + h, r); x.arcTo(px, py + h, px, py, r); x.arcTo(px, py, px + w, py, r); x.closePath(); };
+  const wrap = (text, maxW) => { const out = []; let line = ''; for (const w of String(text).split(/\s+/)) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; };
+  const ball = (cx, cy, r, fill) => { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fillStyle = fill; x.fill(); x.lineWidth = 10; x.strokeStyle = INK; x.stroke(); };
+  x.fillStyle = KARNE_BG[k.key] || '#FFD766'; x.fillRect(0, 0, W, H);
+  ball(W - 20, 330, 150, '#FF9CC2'); ball(10, 1540, 130, '#8EC5F5'); ball(W - 90, 1760, 90, '#FF6F52');
+  x.fillStyle = INK; x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.font = `400 84px ${L}`; x.fillText('DOMBULA', 80, 190);
+  x.textAlign = 'right'; x.font = `700 34px ${B}`; x.fillText('OYUN KARNESİ', W - 80, 184);
+  // kart
+  const cx0 = 70, cy0 = 270, cw = W - 140, ch = 1330;
+  rr(cx0, cy0 + 24, cw, ch, 64); x.fillStyle = INK; x.fill();
+  rr(cx0, cy0, cw, ch, 64); x.fillStyle = '#FFFFFF'; x.fill(); x.lineWidth = 10; x.strokeStyle = INK; x.stroke();
+  let y = cy0 + 50;
+  if (img) { const mw = 360, mh = mw * img.height / img.width; x.imageSmoothingQuality = 'high'; x.drawImage(img, W / 2 - mw / 2, y, mw, mh); y += mh + 78; } else y += 120;
+  x.textAlign = 'center'; x.fillStyle = INK; x.font = `400 80px ${D}`; x.fillText(String(name).toLocaleUpperCase('tr'), W / 2, y); y += 66;
+  x.font = `700 36px ${B}`; x.fillText('Bu gecenin unvanı', W / 2, y); y += 130;
+  let fs = 128; x.font = `400 ${fs}px ${D}`; let tl = wrap(k.title.toLocaleUpperCase('tr'), cw - 110);
+  while ((tl.length > 2 || tl.some((t) => x.measureText(t).width > cw - 110)) && fs > 70) { fs -= 8; x.font = `400 ${fs}px ${D}`; tl = wrap(k.title.toLocaleUpperCase('tr'), cw - 110); }
+  x.lineJoin = 'round';
+  for (const t of tl) { x.fillStyle = INK; x.fillText(t, W / 2 + 7, y + 9); x.lineWidth = 16; x.strokeStyle = INK; x.strokeText(t, W / 2, y); x.fillStyle = '#FF6F52'; x.fillText(t, W / 2, y); y += fs * 1.04; }
+  y += 6; x.fillStyle = INK; x.font = `400 44px ${B}`;
+  for (const t of wrap(k.line, cw - 150)) { x.fillText(t, W / 2, y); y += 62; }
+  // sayılar
+  const bw = 270, bh = 190, gap = 30, bx = (W - (bw * 3 + gap * 2)) / 2, by = cy0 + ch - bh - 60;
+  k.stats.forEach(([v, l], i) => { const px = bx + i * (bw + gap); rr(px, by, bw, bh, 34); x.fillStyle = '#F1F0EA'; x.fill(); x.lineWidth = 8; x.strokeStyle = INK; x.stroke(); x.fillStyle = INK; x.font = `400 86px ${D}`; x.fillText(v, px + bw / 2, by + 104); x.font = `700 34px ${B}`; x.fillText(l, px + bw / 2, by + 156); });
+  // alt
+  x.textAlign = 'left'; x.fillStyle = INK; x.font = `700 44px ${B}`; x.fillText('Sen de odanı kur, QR\'ı okut.', 80, 1760);
+  x.font = `700 40px ${B}`; const host = location.host, hw = x.measureText(host).width + 70; rr(80, 1790, hw, 80, 40); x.fillStyle = INK; x.fill(); x.fillStyle = '#FFFFFF'; x.fillText(host, 115, 1844);
+  return new Promise((res) => c.toBlob(res, 'image/png'));
+}
+
 /* ---------- kart ---------- */
 function cardEl(id, opts = {}) {
   const card = makeCard(id), root = el('div', 'tcard c' + (id % 6));
@@ -416,7 +453,7 @@ function Host(code) {
     b.classList.remove('wide'); b.appendChild(el('div', 'otitle ok', s.rules.pick ? 'PAKETLERİ AÇIN!' : 'OYUN BİTTİ'));
     b.appendChild(el('p', '', left.length ? `Oyun bitirildi. ${s.prizes.length} ödülden ${s.prizes.length - left.length} tanesi dağıtıldı.` : 'Bütün ödüller sahibini buldu.'));
     const f = el('div', 'final');
-    s.players.map((p) => ({ p, g: s.prizes.filter((x) => x.owner === p.id) })).sort((a, c) => c.g.length - a.g.length).forEach(({ p, g }) => { f.appendChild(el('div', '', `<span><span class="dot" style="background:${p.color};vertical-align:middle"></span> ${esc(p.name)}</span><span>${g.map((x) => `<span class="chip">${esc(x.label || x.n)}</span>`).join('') || 'Ödül yok'}</span>`)); });
+    s.players.map((p) => ({ p, g: s.prizes.filter((x) => x.owner === p.id) })).sort((a, c) => c.g.length - a.g.length).forEach(({ p, g }) => { f.appendChild(el('div', '', `<span><span class="dot" style="background:${p.color};vertical-align:middle"></span> ${esc(p.name)}${s.karne && s.karne[p.id] ? ` <small class="unvan">${esc(s.karne[p.id].title)}</small>` : ''}</span><span>${g.map((x) => `<span class="chip">${esc(x.label || x.n)}</span>`).join('') || 'Ödül yok'}</span>`)); });
     b.appendChild(f);
     b.appendChild(btn('Yeni oyun', 'teal big', () => { store.del('tg.lasthost'); nav('/kur'); }));
   }
@@ -579,7 +616,7 @@ function Player(code) {
     if (key !== overlayKey) {
       overlayKey = key; if (!o) { o = el('div', 'over'); o.id = 'overlay'; document.body.appendChild(o); }
       o.innerHTML = ''; const b = el('div', 'obox'); o.appendChild(b);
-      if (key === 'fin') { const mine = s.prizes.filter((g) => g.owner === m.id); o.style.background = 'rgba(27,35,80,.35)'; b.append(el('div', 'otitle ok', 'OYUN BİTTİ'), el('p', '', mine.length ? `<b>Senin ödüllerin:</b> ${mine.map((g) => esc(g.label || 'Paket ' + g.n)).join(', ')}` : 'Bu sefer ödül çıkmadı. Bir dahaki tura.')); }
+      if (key === 'fin') { o.style.background = 'rgba(27,35,80,.55)'; buildKarne(b, s, m); }
       else if (key.startsWith('duel')) buildDuel(b, now, m);
       else if (key === 'dres') { b.classList.add('mint'); b.append(el('div', 'otitle ok', 'DÜELLO SONUCU'), el('div', '', duelResultHtml(s, s.duelResult)), el('p', '', s.duelResult.winner === m.id ? 'Birazdan paketini seçeceksin.' : 'Birazdan kartına dönülecek.')); if (s.duelResult.winner === m.id) Snd.win(); }
       else if (key.startsWith('gift')) buildGift(b);
@@ -602,6 +639,26 @@ function Player(code) {
       f.onsubmit = (e) => { e.preventDefault(); const v = $('dIn').value.replace(/\D/g, ''); if (!v) { $('perr').textContent = 'Bir sayı yaz.'; return; } sentAttempt = d.attempt; send({ t: 'answer', v: +v }); renderOverlay(); };
       b.appendChild(f); setTimeout(() => { const i = $('dIn'); if (i) { i.oninput = () => { i.value = i.value.replace(/\D/g, ''); }; try { i.focus(); } catch (x) {} } }, 50);
     }
+  }
+  /* ----- oyun sonu: karne ----- */
+  function buildKarne(b, s, m) {
+    const k = s.karne && s.karne[m.id], mine = s.prizes.filter((g) => g.owner === m.id);
+    const prizes = mine.length ? `Ödüllerin: ${mine.map((g) => esc(g.label || 'Paket ' + g.n)).join(', ')}` : 'Bu sefer ödül çıkmadı. Bir dahaki tura.';
+    if (!k) { b.append(el('div', 'otitle ok', 'OYUN BİTTİ'), el('p', '', prizes)); return; }
+    b.classList.add('kbox');
+    b.innerHTML = `<div class="karne" style="--kbg:${KARNE_BG[k.key] || '#FFD766'}"><div class="k-top"><span class="k-logo">DOMBULA</span><span>OYUN KARNESİ</span></div>
+      <div class="k-card"><img class="k-mas" src="/img/maskot.png" alt=""><div class="k-name">${esc(m.name)}</div><div class="k-sub">Bu gecenin unvanı</div><div class="k-title">${esc(k.title)}</div><p class="k-line">${esc(k.line)}</p>
+      <div class="k-stats">${k.stats.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div></div></div>
+      <p class="fine">${prizes}</p><button class="btn primary big" id="kShare">Hikâyende paylaş</button><p class="fine" id="kMsg"></p><button class="btn mint" id="kNew">Kendi odanı kur</button>`;
+    // Görsel önceden hazırlanır: paylaşım penceresi dokunuşun hemen ardından açılabilsin.
+    let file = null; const ready = karneBlob(m.name, k).then((blob) => { file = blob && new File([blob], 'dombula-karne.png', { type: 'image/png' }); return file; }).catch(() => null);
+    $('kShare').onclick = async () => {
+      const f = file || await ready, msg = $('kMsg'); if (!f) { if (msg) msg.textContent = 'Görsel hazırlanamadı. Ekran görüntüsü alıp paylaşabilirsin.'; return; }
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+      if (msg) msg.textContent = 'Görsel indirildi. Instagram\'da hikâyene galeriden ekleyebilirsin.';
+    };
+    $('kNew').onclick = () => { location.href = '/kur'; };
   }
   function buildGift(b) {
     const pd = S.pending, steal = pd.kind === 'steal'; if (steal) b.classList.add('dark');

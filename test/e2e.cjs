@@ -68,7 +68,7 @@ const B = 'http://127.0.0.1:8787', out = process.argv[2] || '/home/claude/test';
     else await host.waitForTimeout(700);
   }
   console.log(log.join('\n')); console.log('final', JSON.stringify(await st(host)));
-  await host.screenshot({ path: out + '/c1-final.png' }); await ph[0].screenshot({ path: out + '/c2-final-phone.png' });
+  await host.screenshot({ path: out + '/c1-final.png' }); await ph[0].screenshot({ path: out + '/c2-final-phone.png' }); for (let i = 0; i < ph.length; i++) { try { await ph[i].waitForSelector('#kShare', { timeout: 5000 }); await ph[i].waitForTimeout(1200); await ph[i].screenshot({ path: out + `/k${i}-karne-phone.png` }); const [dl] = await Promise.all([ph[i].waitForEvent('download', { timeout: 8000 }), ph[i].click('#kShare')]); await dl.saveAs(out + `/k${i}-karne.png`); log.push('karne indirildi ' + i); } catch (e) { log.push('KARNE HATA ' + i + ' ' + e.message.slice(0, 120)); } }
   console.log('errors', JSON.stringify(errs.slice(0, 12)));
   await br.close();
 })().catch((e) => { console.error('E2E FAIL', e.message.slice(0, 400)); process.exit(1); });

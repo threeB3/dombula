@@ -102,7 +102,7 @@ export class Room extends DurableObject {
         case 'ready': needPlayer(); G.ready(s, pid); break;
         case 'stamp': {
           needPlayer();
-          if (G.setStamp(s, pid, m.n, !!m.on)) { await this.ctx.storage.put('s', s); for (const o of this.ctx.getWebSockets()) { const a = o.deserializeAttachment(); if (a?.role === 'host') this.sendState(o, a); } }
+          if (G.setStamp(s, pid, m.n, !!m.on, Date.now())) { await this.ctx.storage.put('s', s); for (const o of this.ctx.getWebSockets()) { const a = o.deserializeAttachment(); if (a?.role === 'host') this.sendState(o, a); } }
           return;   // damga herkese yayınlanmaz
         }
         case 'remove': needHost(); G.removePlayer(s, m.pid); break;

@@ -91,6 +91,8 @@ export function newRoom(code, hostToken, rulesInput, now) {
   };
 }
 const emit = (s, ev) => { s.ev = { ...ev, id: ++s.evSeq }; };
+// Karne için oyuncu başına sayaçlar.
+const ST = (s, pid) => { s.stats = s.stats || {}; return (s.stats[pid] = s.stats[pid] || { fc: 0, dw: 0, dp: 0, steals: 0, robbed: 0, gold: 0, rows: 0, near: 0, last: 0, lat: 0, latN: 0 }); };
 const P = (s, pid) => s.players.find((p) => p.id === pid);
 const drawnSet = (s) => new Set(s.drawn);
 const prizeCount = (s, pid) => s.prizes.filter((g) => g.owner === pid).length;
@@ -134,10 +136,11 @@ export function removePlayer(s, pid) {
   const i = s.players.findIndex((p) => p.id === pid); if (i < 0) fail('Oyuncu bulunamadı.');
   s.players.splice(i, 1);
 }
-export function setStamp(s, pid, n, on) {
+export function setStamp(s, pid, n, on, now = 0) {
   const p = P(s, pid); if (!p || !p.card || s.phase === 'finished') return false;
   n = Math.floor(Number(n)); if (!makeCard(p.card).nums.includes(n)) return false;
   const has = p.stamps.includes(n);
+  if (on && !has && now && s.phase === 'game' && n === s.drawn[s.drawn.length - 1]) { const x = ST(s, pid); x.lat += Math.min(30000, Math.max(0, now - s.revealAt)); x.latN++; }
   if (on && !has) p.stamps.push(n); else if (!on && has) p.stamps = p.stamps.filter((x) => x !== n); else return false;
   return true;
 }
@@ -174,7 +177,7 @@ function rehide(s, type) {
 // Paket seçimi olmayan modda altın top ödülü doğrudan verilir.
 function giveGolden(s, pid) {
   const g = s.prizes.find((x) => x.kind === 'golden' && !x.owner); if (!g) return;
-  g.owner = pid; emit(s, { type: 'award', pid, n: g.n, source: 'golden' });
+  g.owner = pid; ST(s, pid).gold++; emit(s, { type: 'award', pid, n: g.n, source: 'golden' });
 }
 
 // ---------- düello ----------
@@ -212,7 +215,8 @@ function resolveDuel(s, now) {
   }
   s.duelResult = { ...base, tie: false, winner, lottery, until: now + T.duelResult };
   const kind = d.type === 'thief' ? 'steal' : 'gift';
-  s.duel = null;
+  s.duel = null; s.duelCount = (s.duelCount || 0) + 1;
+  d.players.forEach((pid) => { ST(s, pid).dp++; }); ST(s, winner).dw++;
   emit(s, { type: 'duel_done', winner });
   if (d.type === 'golden' && !s.rules.pick) giveGolden(s, winner);
   else s.pending = { pid: winner, kind, source: d.type, deadline: now + T.duelResult + T.pick };
@@ -282,11 +286,15 @@ export function check(s, pid, now) {
   const base = { id: ++s.checkSeq, pid, name: p.name, card: p.card, need, have, stage: s.rowPrizes };
   if (have < need) {
     const missing = makeCard(p.card).rows.map((r) => r.filter((n) => n && !dset.has(n)).length).sort((a, b) => a - b).slice(0, need).reduce((a, b) => a + b, 0);
+    ST(s, pid).fc++;
     s.check = { ...base, ok: false, missing, title: 'YALAN!', tease: TEASE[randInt(TEASE.length)](missing) };
     return s.check;
   }
   const idx = s.rowPrizes;
   s.check = { ...base, ok: true, missing: 0, title: `${idx + 1}. TOMBALA!` };
+  { const x = ST(s, pid); x.rows++; if (idx === stages.length - 1) x.last = 1; }
+  // Bu tombalayı tek sayıyla kaçıranlar
+  s.players.forEach((o) => { if (o.id === pid || !o.card) return; const miss = makeCard(o.card).rows.map((r) => r.filter((n) => n && !dset.has(n)).length).sort((a, b) => a - b).slice(0, need).reduce((a, b) => a + b, 0); if (miss === 1) ST(s, o.id).near++; });
   s.rowPrizes++; s.lastPrizeDraw = s.drawn.length;
   if (s.rules.pick) s.pending = { pid, kind: 'gift', source: 'row', deadline: now + 6000 + T.pick };
   else { s.prizes[idx].owner = pid; emit(s, { type: 'award', pid, n: s.prizes[idx].n, source: 'row' }); }
@@ -310,7 +318,8 @@ export function claim(s, actor, n, now) {
   if (!eligiblePrizes(s).includes(n)) fail(pd.kind === 'steal' ? 'Başkasına ait bir ödül seç.' : 'Bu paket alınmış.');
   const g = s.prizes.find((x) => x.n === n), from = g.owner;
   g.owner = pd.pid; s.pending = null; s.check = null;
-  if (pd.source === 'thief') s.thiefLeft = Math.max(0, s.thiefLeft - 1);
+  if (pd.source === 'thief') { s.thiefLeft = Math.max(0, s.thiefLeft - 1); ST(s, pd.pid).steals++; if (from) ST(s, from).robbed++; }
+  if (pd.source === 'golden') ST(s, pd.pid).gold++;
   emit(s, { type: 'award', pid: pd.pid, n, from, source: pd.source });
   settle(s, now);
 }
@@ -331,7 +340,37 @@ export function settle(s, now) {
   if (c.length === 1) s.pending = { pid: c[0].id, kind: 'gift', source: 'kalan', deadline: at + T.pick };
   else startDuel(s, 'kalan', c.map((p) => p.id), at + T.duelLead);
 }
-function finish(s, why) { s.phase = 'finished'; s.pending = null; s.duel = null; emit(s, { type: 'finish', why }); }
+function finish(s, why) { s.phase = 'finished'; s.pending = null; s.duel = null; s.karne = makeKarne(s); emit(s, { type: 'finish', why }); }
+
+// ---------- oyun karnesi ----------
+// Her unvan gerçek sayaçlardan çıkar; metindeki rakamlar oyunda olanlardır.
+const KARNE = [
+  ['sampiyon', 'Yılbaşı Şampiyonu', (x) => x.prizes, (x) => x.prizes >= 1, (x) => `Geceyi ${x.prizes} ödülle kapattı. Masanın geri kalanı alkışlamakla yetindi.`],
+  ['duello', 'Düello Fatihi', (x) => x.dw * 10 - x.dp, (x) => x.dw >= 1, (x) => `Girdiği ${x.dp} düellonun ${x.dw} tanesini kazandı. Karşısına çıkana acımadı.`],
+  ['gozu', 'Gözü Pakette', (x) => x.steals, (x) => x.steals >= 1, (x) => `${x.steals} ödülü sahibinin elinden aldı. Kimse ona bir şey emanet etmesin.`],
+  ['yalanci', 'Yalancı Alarm', (x) => x.fc, (x) => x.fc >= 1, (x) => `${x.fc} kez boşuna "Tombala!" diye bağırdı. Küre hâlâ gülüyor.`],
+  ['sontas', 'Son Taş Bükücü', (x) => x.last, (x) => x.last === 1, () => 'Son tombalayı o yaptı ve salonu ayağa kaldırdı.'],
+  ['avci', 'Hediye Avcısı', (x) => x.gold, (x) => x.gold >= 1, (x) => `Altın top ${x.gold} kez onun kartına düştü.`],
+  ['kilpayi', 'Kıl Payı Kaçıran', (x) => x.near, (x) => x.near >= 1, (x) => `${x.near} kez tek sayıyla kaldı, tombalayı başkası yaptı.`],
+  ['bahtsiz', 'Gecenin Bahtsızı', (x) => x.robbed * 100 + (x.prizes === 0 ? 30 - x.hits : 0), (x) => x.robbed >= 1 || x.prizes === 0, (x) => (x.robbed ? `${x.robbed} ödülü elinden alındı. Şansını seneye sakladı.` : `${x.drawn} top çıktı, ödül ona uğramadı. Bütün şansını seneye sakladı.`)],
+  ['parmak', 'Işık Hızında Parmak', (x) => (x.latN >= 5 ? -x.lat / x.latN : -1e9), (x) => x.latN >= 5, (x) => `Çıkan sayıyı ortalama ${(x.lat / x.latN / 1000).toFixed(1).replace('.', ',')} saniyede damgaladı.`],
+  ['kor', 'Kör Nişancı', (x) => x.dp - x.dw, (x) => x.dp - x.dw >= 1, (x) => `${x.dp - x.dw} düelloda tahmini tutmadı. Soru gelince gözlerini kapatıyor olabilir.`],
+  ['sessiz', 'Sessiz Fırtına', (x) => x.prizes, (x) => x.prizes >= 1 && x.fc === 0, (x) => `Hiç boşa bağırmadı, ${x.prizes} ödülü sessizce topladı.`],
+  ['hakem', 'Koltuk Hakemi', (x) => x.duels, (x) => x.duels >= 1 && x.dp === 0, (x) => `${x.duels} düellonun hiçbirine girmedi, hepsini koltuğundan izledi.`],
+  ['paratoner', 'Taş Paratoneri', (x) => x.hits, () => true, (x) => `Kartındaki 25 sayının ${x.hits} tanesi çıktı. Toplar onu buldu.`],
+];
+export function makeKarne(s) {
+  const dset = drawnSet(s);
+  const xs = s.players.filter((p) => p.card).map((p) => ({ ...ST(s, p.id), pid: p.id, prizes: prizeCount(s, p.id), hits: makeCard(p.card).nums.filter((n) => dset.has(n)).length, drawn: s.drawn.length, duels: s.duelCount || 0 }));
+  const out = {}, left = new Set(xs.map((x) => x.pid));
+  const give = (x, k) => { out[x.pid] = { key: k[0], title: k[1], line: k[4](x), stats: [[String(x.prizes), 'ödül'], [String(x.rows), 'tombala'], [`${x.dw}/${x.dp}`, 'düello']] }; left.delete(x.pid); };
+  // 1. tur: her unvan, onu en çok hak eden ve henüz unvanı olmayan oyuncuya
+  for (const k of KARNE) { const c = shuffled(xs.filter((x) => left.has(x.pid) && k[3](x))).sort((a, b) => k[2](b) - k[2](a)); if (c.length) give(c[0], k); }
+  // 2. tur: kalanlar kendilerine en çok uyan unvanı alır
+  const fb = ['kilpayi', 'yalanci', 'kor', 'sessiz', 'bahtsiz', 'hakem', 'paratoner'].map((key) => KARNE.find((k) => k[0] === key));
+  xs.filter((x) => left.has(x.pid)).forEach((x) => give(x, fb.find((k) => k[3](x))));
+  return out;
+}
 export function end(s) { if (s.phase === 'finished') fail('Oyun zaten bitti.'); finish(s, 'host'); }
 
 // Zamana bağlı işler: süresi dolan düelloyu sonuçlandır. Bir sonraki uyanma zamanını döndürür (yoksa 0).
@@ -355,7 +394,7 @@ export function view(s, who) {
     canCheck: s.phase === 'game' && !s.pending && !s.duel && s.rowPrizes < s.rules.stages.length && s.drawn.length > 0 && (s.lastPrizeDraw !== s.drawn.length || cageEmpty(s)),
     pending: s.pending && { ...s.pending, eligible: eligiblePrizes(s) },
     duel: d && { type: d.type, players: d.players, q: q[0], unit: q[2], startsAt: d.startsAt, endsAt: d.endsAt, attempt: d.attempt, answered: Object.keys(d.answers), last: d.last },
-    duelResult: s.duelResult, check: s.check, ev: s.ev, lastDraw: s.lastDraw || null,
+    duelResult: s.duelResult, check: s.check, ev: s.ev, lastDraw: s.lastDraw || null, karne: s.karne || null,
     stamps: me ? me.stamps : undefined,
   };
 }

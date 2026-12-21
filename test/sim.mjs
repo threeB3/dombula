@@ -1,6 +1,6 @@
 // Rastgele tam oyunlar: motor hiçbir durumda kilitlenmemeli ve tüm ödüller dağılmalı.
 import * as G from '../src/game.js';
-let now = 1e12; const stats = { games: 0, draws: 0, duels: 0, swaps: 0, steals: 0, escapes: 0, leftovers: 0, lottery: 0 };
+const titles = {}; let now = 1e12; const stats = { games: 0, draws: 0, duels: 0, swaps: 0, steals: 0, escapes: 0, leftovers: 0, lottery: 0 };
 function play(rules, nPlayers, style) {
   const s = G.newRoom('TEST1', 'h', rules, now);
   const ps = []; for (let i = 0; i < nPlayers; i++) ps.push(G.join(s, 'P' + i));
@@ -45,6 +45,8 @@ function play(rules, nPlayers, style) {
   // görünümde gizli bilgi sızmamalı
   const v = JSON.stringify(G.view(s, { role: 'player', pid: ps[0].id }));
   if (v.includes('"order"') || v.includes('hostToken') || v.includes(ps[1].token)) throw new Error('view leaks secrets');
+  if (!s.karne || s.players.some((p) => !s.karne[p.id] || !s.karne[p.id].title || /undefined|NaN/.test(s.karne[p.id].line))) throw new Error('karne eksik: ' + JSON.stringify(s.karne));
+  for (const k of Object.values(s.karne)) titles[k.title] = (titles[k.title] || 0) + 1;
   stats.games++;
 }
 // kart doğrulaması
@@ -58,3 +60,4 @@ for (let i = 0; i < 600; i++) {
   if (i % 2 === 0) play({ mode: 'klasik', labels: ['50 TL', '', 'Bulaşık yok'], golden: i % 6, thief: i % 5, swap: i % 4 }, n, st);
 }
 console.log('OK', JSON.stringify(stats));
+console.log('unvanlar', JSON.stringify(titles));
