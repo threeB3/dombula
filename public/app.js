@@ -213,7 +213,7 @@ function Setup() {
       special('Takas topu', 'Kartlar oyuncular arasında damgalarıyla karışır.', 3, 'swap', R, 1);
     } else {
       // Ödül sorusu: havuz kurulacaksa kart başı ücret yazılır, paylar kendiliğinden hesaplanır.
-      const q = el('div', 'opt', '<div><b>Herhangi bir ödül olacak mı?</b><span>Para ödülü koyup tombala kartları için aranızda ücret toplayacak mısınız?</span></div>'), yn = el('div', 'step');
+      const q = el('div', 'opt', '<div><b>Herhangi bir para ödülü olacak mı?</b><span>Para ödülü koyup tombala kartları için aranızda ücret toplayacak mısınız?</span></div>'), yn = el('div', 'step');
       [['Evet', true], ['Hayır', false]].forEach(([t, v]) => { const b = el('button', 'sw' + (R.k.pool === v ? ' on' : '')); b.textContent = t; b.setAttribute('aria-pressed', R.k.pool === v ? 'true' : 'false'); b.onclick = () => { R.k.pool = v; draw(); }; yn.appendChild(b); });
       q.appendChild(yn); p.appendChild(q);
       if (R.k.pool) {
