@@ -10,6 +10,20 @@
 <meta property="og:title" content="Dombula: tarayıcıdan oynanan tombala">
 <meta property="og:description" content="Bir ekranda küre döner, herkesin telefonu kartı olur. İndirme yok, üyelik yok.">
 <link rel="stylesheet" href="/style.css">
+<script>
+/* Telefon "Masaüstü sitesi" modundaysa tarayıcı sayfayı geniş açıp küçültür. Bunu ölçüp sayfayı telefonun gerçek genişliğine göre büyütürüz. */
+(function () {
+  var d = document.documentElement, base = 0;
+  function fit() {
+    if (!base) base = window.innerWidth;
+    var sw = screen.width, z = base / sw;
+    if (matchMedia('(pointer:coarse)').matches && sw > 0 && z > 1.25) { d.style.zoom = z; d.classList.add('dm'); d.style.setProperty('--vw', (sw / 100) + 'px'); d.style.setProperty('--dvh', (window.innerHeight / z / 100) + 'px'); }
+    else { d.style.zoom = ''; d.classList.remove('dm'); d.style.removeProperty('--vw'); d.style.removeProperty('--dvh'); }
+  }
+  fit(); addEventListener('resize', function () { if (d.classList.contains('dm')) d.style.setProperty('--dvh', (window.innerHeight / (base / screen.width) / 100) + 'px'); });
+  addEventListener('orientationchange', function () { base = 0; d.style.zoom = ''; setTimeout(fit, 250); });
+})();
+</script>
 </head>
 <body>
 <div id="app"></div>
