@@ -1,6 +1,7 @@
 // Tombala: tarayıcı tarafı. Sunucu her şeyin sahibidir; bu dosya yalnızca gösterir ve istek yollar.
 import { makeCard, CARD_COUNT } from '/cards.js';
 import { createCage } from '/cage.js';
+import { initI18n, showLang, tr, LANG } from '/i18n.js';
 
 /* ---------- yardımcılar ---------- */
 const app = document.getElementById('app');
@@ -49,6 +50,7 @@ const KARNE_MAS = { sampiyon: 'm-sari-silindir', duello: 'm-mavi-silindir', gozu
 const karneMas = (k) => `/img/${KARNE_MAS[k.key] || 'maskot'}.png`;
 const KARNE_BG = { sampiyon: '#FFD766', duello: '#FF9CC2', gozu: '#B9A5F2', yalanci: '#FF9CC2', sontas: '#8EC5F5', avci: '#FFD766', kilpayi: '#8EC5F5', bahtsiz: '#B9A5F2', parmak: '#43C98B', kor: '#FFD766', sessiz: '#43C98B', hakem: '#8EC5F5', paratoner: '#43C98B' };
 async function karneBlob(name, k) {
+  k = { ...k, title: tr(k.title), line: tr(k.line), stats: k.stats.map(([v, l]) => [v, tr(l)]) };
   const W = 1080, H = 1920, INK = '#1B2350', c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   try { await Promise.all([document.fonts.load('400 100px "Lilita One"'), document.fonts.load('400 100px "Dombula Display"', 'ĞŞİ'), document.fonts.load('700 40px "DM Sans"'), document.fonts.load('400 40px "DM Sans"')]); } catch (e) {}
   const img = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = karneMas(k); });
@@ -59,17 +61,20 @@ async function karneBlob(name, k) {
   x.fillStyle = KARNE_BG[k.key] || '#FFD766'; x.fillRect(0, 0, W, H);
   ball(W - 20, 330, 150, '#FF9CC2'); ball(10, 1540, 130, '#8EC5F5'); ball(W - 90, 1760, 90, '#FF6F52');
   x.fillStyle = INK; x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.font = `400 84px ${L}`; x.fillText('DOMBULA', 80, 190);
-  x.textAlign = 'right'; x.font = `700 34px ${B}`; x.fillText('OYUN KARNESİ', W - 80, 184);
+  x.textAlign = 'right'; x.font = `700 34px ${B}`; x.fillText(tr('OYUN KARNESİ'), W - 80, 184);
   // kart
   const cx0 = 70, cy0 = 270, cw = W - 140, ch = 1330;
   rr(cx0, cy0 + 24, cw, ch, 64); x.fillStyle = INK; x.fill();
   rr(cx0, cy0, cw, ch, 64); x.fillStyle = '#FFFFFF'; x.fill(); x.lineWidth = 10; x.strokeStyle = INK; x.stroke();
   let y = cy0 + 50;
   if (img) { const mw = 360, mh = mw * img.height / img.width; x.imageSmoothingQuality = 'high'; x.drawImage(img, W / 2 - mw / 2, y, mw, mh); y += mh + 78; } else y += 120;
-  x.textAlign = 'center'; x.fillStyle = INK; x.font = `400 80px ${D}`; x.fillText(String(name).toLocaleUpperCase('tr'), W / 2, y); y += 66;
-  x.font = `700 36px ${B}`; x.fillText('Bu gecenin unvanı', W / 2, y); y += 130;
-  let fs = 128; x.font = `400 ${fs}px ${D}`; let tl = wrap(k.title.toLocaleUpperCase('tr'), cw - 110);
-  while ((tl.length > 2 || tl.some((t) => x.measureText(t).width > cw - 110)) && fs > 70) { fs -= 8; x.font = `400 ${fs}px ${D}`; tl = wrap(k.title.toLocaleUpperCase('tr'), cw - 110); }
+  x.textAlign = 'center'; x.fillStyle = INK; x.font = `400 80px ${D}`; x.fillText(String(name).toLocaleUpperCase(LANG), W / 2, y); y += 66;
+  x.font = `700 36px ${B}`; x.fillText(tr('Bu gecenin unvanı'), W / 2, y); y += 130;
+  let fs = 128; x.font = `400 ${fs}px ${D}`; let tl = wrap(k.title.toLocaleUpperCase(LANG), cw - 110);
+  while ((tl.length > 2 || tl.some((t) => x.measureText(t).width > cw - 110)) && fs > 70) { fs -= 8; x.font = `400 ${fs}px ${D}`; tl = wrap(k.title.toLocaleUpperCase(LANG), cw - 110); }
+  // unvan ve cümle, alttaki sayı kutularına taşmasın
+  const byTop = cy0 + ch - 190 - 60, lineH = () => { x.font = `400 44px ${B}`; const n = wrap(k.line, cw - 150).length; x.font = `400 ${fs}px ${D}`; return n * 62; };
+  while (y + tl.length * fs * 1.04 + 6 + lineH() - 62 + 16 > byTop - 24 && fs > 70) { fs -= 8; x.font = `400 ${fs}px ${D}`; tl = wrap(k.title.toLocaleUpperCase(LANG), cw - 110); }
   x.lineJoin = 'round';
   for (const t of tl) { x.fillStyle = INK; x.fillText(t, W / 2 + 7, y + 9); x.lineWidth = 16; x.strokeStyle = INK; x.strokeText(t, W / 2, y); x.fillStyle = '#FF6F52'; x.fillText(t, W / 2, y); y += fs * 1.04; }
   y += 6; x.fillStyle = INK; x.font = `400 44px ${B}`;
@@ -78,7 +83,7 @@ async function karneBlob(name, k) {
   const bw = 270, bh = 190, gap = 30, bx = (W - (bw * 3 + gap * 2)) / 2, by = cy0 + ch - bh - 60;
   k.stats.forEach(([v, l], i) => { const px = bx + i * (bw + gap); rr(px, by, bw, bh, 34); x.fillStyle = '#F1F0EA'; x.fill(); x.lineWidth = 8; x.strokeStyle = INK; x.stroke(); x.fillStyle = INK; x.font = `400 86px ${D}`; x.fillText(v, px + bw / 2, by + 104); x.font = `700 34px ${B}`; x.fillText(l, px + bw / 2, by + 156); });
   // alt
-  x.textAlign = 'left'; x.fillStyle = INK; x.font = `700 44px ${B}`; x.fillText('Sen de odanı kur, QR\'ı okut.', 80, 1760);
+  x.textAlign = 'left'; x.fillStyle = INK; x.font = `700 44px ${B}`; x.fillText(tr("Sen de odanı kur, QR'ı okut."), 80, 1760);
   x.font = `700 40px ${B}`; const host = location.host, hw = x.measureText(host).width + 70; rr(80, 1790, hw, 80, 40); x.fillStyle = INK; x.fill(); x.fillStyle = '#FFFFFF'; x.fillText(host, 115, 1844);
   return new Promise((res) => c.toBlob(res, 'image/png'));
 }
@@ -136,6 +141,7 @@ function route() {
   if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
   app.innerHTML = ''; window.scrollTo(0, 0);
   const p = location.pathname.replace(/\/+$/, '') || '/'; let m;
+  showLang(!/^\/kure\//.test(p));
   if (p === '/') return Landing();
   if (p === '/kur') return Setup();
   if (p === '/katil') return JoinCode();
@@ -520,7 +526,7 @@ function Player(code) {
       myCard = m.card; marks = new Set(ns.stamps || []);
       if (swapped) { swapCard(); return; }
     }
-    if (want !== screen) { screen = want; ({ join: buildJoin, closed: buildClosed, pick: buildPick, rules: buildRules, card: buildCard })[want](); }
+    if (want !== screen) { screen = want; showLang(want === 'join' || want === 'closed'); ({ join: buildJoin, closed: buildClosed, pick: buildPick, rules: buildRules, card: buildCard })[want](); }
     if (screen === 'pick') renderTaken();
     if (screen === 'card') renderOverlay();
   }
@@ -705,4 +711,5 @@ function Player(code) {
 }
 
 try { document.fonts.load("40px 'Lilita One'"); } catch (e) {}
+initI18n();
 route();

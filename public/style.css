@@ -265,3 +265,8 @@ button.gift:disabled{opacity:.3}
 .gift .half{display:block;font-family:var(--display);font-size:1.15rem;line-height:1.1}
 html.dm .opt{flex-wrap:wrap}html.dm .opt>.step,html.dm .opt>input.txt{margin-left:auto}
 html.dm .lobby{grid-template-columns:1fr}
+
+/* dil düğmesi */
+.langbtn{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:60;min-width:48px;height:40px;padding:0 12px;border:3px solid var(--ink);border-radius:999px;background:#fff;color:var(--ink);font:700 15px/1 "DM Sans",system-ui,sans-serif;letter-spacing:.04em;box-shadow:0 3px 0 var(--ink);cursor:pointer}
+.langbtn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.langbtn[hidden]{display:none}

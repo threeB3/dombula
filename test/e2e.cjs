@@ -4,10 +4,10 @@ const B = process.env.BASE || 'http://127.0.0.1:8787', out = process.argv[2] || 
 (async () => {
   const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: [...(process.env.HOSTMAP ? ['--host-resolver-rules=' + process.env.HOSTMAP, '--no-proxy-server', '--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable'] : []), '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errs = [];
-  const mk = async (w, h, tag) => { const c = await br.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: tag === 'host' ? 1 : +process.env.DSF || 1 }); const p = await c.newPage(); p.on('pageerror', (e) => errs.push(tag + ' PE ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource/.test(m.text())) errs.push(tag + ' CE ' + m.text().slice(0, 160)); }); await p.route('**/*', (r) => (r.request().url().startsWith(B) ? r.continue() : r.abort())); return p; };
+  const mk = async (w, h, tag) => { const c = await br.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: tag === 'host' ? 1 : +process.env.DSF || 1 }); if (process.env.LNG) await c.addInitScript((l) => { try { localStorage.setItem('tg.lang', l); } catch (e) {} }, process.env.LNG); const p = await c.newPage(); p.on('pageerror', (e) => errs.push(tag + ' PE ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource/.test(m.text())) errs.push(tag + ' CE ' + m.text().slice(0, 160)); }); await p.route('**/*', (r) => (r.request().url().startsWith(B) ? r.continue() : r.abort())); return p; };
   const host = await mk(1024, 1366, 'host');
   await host.goto(B + '/'); await host.click('#goSetup'); await host.waitForTimeout(200); await host.screenshot({ path: out + '/a1-setup.png' });
-  if (process.env.POOL) { await host.click('.mode:nth-child(2)'); await host.waitForTimeout(100); await host.click('.sw:has-text("Evet")'); await host.waitForTimeout(100); await host.fill('input.num', '50'); for (const t of ['Altın top', 'Hırsız top']) { await host.click(`.sw[aria-label="${t}"]`); await host.waitForTimeout(80); await host.click(`button[aria-label="${t} artır"]`); await host.waitForTimeout(80); await host.click(`button[aria-label="${t} artır"]`); await host.waitForTimeout(80); } await host.screenshot({ path: out + '/a1b-setup-pool.png', fullPage: true }); }
+  if (process.env.POOL) { await host.click('.mode:nth-child(2)'); await host.waitForTimeout(100); await host.click('.sw:has-text("Evet"), .sw:has-text("Yes")'); await host.waitForTimeout(100); await host.fill('input.num', '50'); for (const t of process.env.LNG === 'en' ? ['Golden ball', 'Thief ball'] : ['Altın top', 'Hırsız top']) { await host.click(`.sw[aria-label="${t}"]`); await host.waitForTimeout(80); await host.click(`button[aria-label="${t} artır"], button[aria-label="More: ${t}"]`); await host.waitForTimeout(80); await host.click(`button[aria-label="${t} artır"], button[aria-label="More: ${t}"]`); await host.waitForTimeout(80); } await host.screenshot({ path: out + '/a1b-setup-pool.png', fullPage: true }); }
   await host.click('.setup .btn.primary'); await host.waitForURL(/\/kure\//); await host.waitForTimeout(500);
   const code = host.url().split('/').pop(); console.log('room', code);
   const names = ['Can', 'İldem', 'Deniz'], ph = [];
@@ -38,7 +38,7 @@ const B = process.env.BASE || 'http://127.0.0.1:8787', out = process.argv[2] || 
   while (guard++ < 500) {
     const s = await host.evaluate(() => window.__S && window.__S());
     const hs = await st(host);
-    if (/PAKETLERİ AÇIN|OYUN BİTTİ/.test(hs.over)) { log.push('finished: ' + hs.over); break; }
+    if (/PAKETLERİ AÇIN|OYUN BİTTİ|OPEN THE GIFTS|GAME OVER/.test(hs.over)) { log.push('finished: ' + hs.over); break; }
     // telefonlarda düello ya da paket seçimi var mı
     let acted = false;
     for (const p of ph) {
@@ -47,29 +47,30 @@ const B = process.env.BASE || 'http://127.0.0.1:8787', out = process.argv[2] || 
       else if (k === 'gift') { await snap('gift', p, 'b3-gift-phone'); await p.click('.over .gpick button'); acted = true; log.push('gift pick'); }
     }
     if (acted) { await host.waitForTimeout(700); continue; }
-    if (/DÜELLO|SONUCU/.test(hs.over)) { await snap('dres', host, 'b4-duelres-host'); await host.waitForTimeout(900); continue; }
-    if (hs.over && /Oyuna dön|BAKALIM|YALAN|ÇİNKO|SIRA|TOMBALA/.test(hs.over)) { const b = await host.$('.over .btn.primary'); if (b) { await snap('ok', host, 'b5-check-ok'); await b.click(); } await host.waitForTimeout(400); continue; }
+    if (/DÜELLO|SONUCU|DUEL/.test(hs.over)) { await snap('dres', host, 'b4-duelres-host'); await host.waitForTimeout(900); continue; }
+    if (hs.over && /Oyuna dön|BAKALIM|YALAN|ÇİNKO|SIRA|TOMBALA|Back to game|LIAR/.test(hs.over)) { const b = await host.$('.over .btn.primary'); if (b) { await snap('ok', host, 'b5-check-ok'); await b.click(); } await host.waitForTimeout(400); continue; }
     // kontrol edilebilecek biri var mı: ekrandaki kart numaraları ve çıkan sayılardan hesapla
     const canCheck = await host.evaluate(() => !document.getElementById('bCheck').disabled);
     if (canCheck) {
       const idx = await host.evaluate(async () => {
         const { makeCard } = await import('/cards.js');
         const drawn = new Set([...document.querySelectorAll('#board span.d')].map((x) => +x.textContent));
-        const need = +((document.getElementById('target').innerText.match(/kartında (\d) sırayı/) || [])[1] || 0); if (!need) return -1;
+        const tm = document.getElementById('target').innerText.match(/kartında (\d) sırayı|complete (\d) row/) || []; const need = +(tm[1] || tm[2] || 0); if (!need) return -1;
         const cards = [...document.querySelectorAll('#players .pl-sub')].map((x) => +(x.textContent.match(/#(\d+)/) || [])[1]).filter(Boolean);
         return cards.findIndex((c) => makeCard(c).rows.filter((r) => r.filter(Boolean).every((n) => drawn.has(n))).length >= need);
       });
       if (idx >= 0) {
         await host.click('#bCheck'); await host.waitForTimeout(150); const bs = await host.$$('.over .names .btn'); await bs[idx].click();
-        await host.waitForSelector('.over .btn.primary', { timeout: 8000 }); const r = await st(host); log.push(`win @${hs.info.split('Top ')[1]}: ${r.over.slice(4, 60)}`);
+        await host.waitForSelector('.over .btn.primary', { timeout: 8000 }); const r = await st(host); log.push(`win @${hs.info.split(/Top |Ball /)[1]}: ${r.over.slice(4, 60)}`);
         await snap('ok', host, 'b5-check-ok'); await host.click('.over .btn.primary'); await host.waitForTimeout(300); continue;
       }
     }
-    if (!hs.dis) { await host.click('#bDraw'); await host.waitForTimeout(3600); const banner = await host.evaluate(() => { const b = document.getElementById('banner'); return b && !b.hidden ? b.innerText.slice(0, 50) : ''; }); if (banner) { log.push('banner: ' + banner.replace(/\n/g, ' ')); if (/TAKAS/.test(banner)) { await ph[0].waitForTimeout(1500); await snap('swap', ph[0], 'b6-swap-phone'); } if (/Özel/.test(banner)) await snap('drop', host, 'b7-dropin'); if (/ALTIN|HIRSIZ/.test(banner)) await snap('special', host, 'b8-special'); } }
+    if (!hs.dis) { await host.click('#bDraw'); await host.waitForTimeout(3600); const banner = await host.evaluate(() => { const b = document.getElementById('banner'); return b && !b.hidden ? b.innerText.slice(0, 50) : ''; }); if (banner) { log.push('banner: ' + banner.replace(/\n/g, ' ')); if (/TAKAS|SWAP/.test(banner)) { await ph[0].waitForTimeout(1500); await snap('swap', ph[0], 'b6-swap-phone'); } if (/Özel/.test(banner)) await snap('drop', host, 'b7-dropin'); if (/ALTIN|HIRSIZ|GOLDEN|THIEF/.test(banner)) await snap('special', host, 'b8-special'); } }
     else await host.waitForTimeout(700);
   }
   console.log(log.join('\n')); console.log('final', JSON.stringify(await st(host)));
   await host.screenshot({ path: out + '/c1-final.png' }); await ph[0].screenshot({ path: out + '/c2-final-phone.png' }); for (let i = 0; i < ph.length; i++) { try { await ph[i].waitForSelector('#kShare', { timeout: 5000 }); await ph[i].waitForTimeout(1200); await ph[i].screenshot({ path: out + `/k${i}-karne-phone.png` }); const [dl] = await Promise.all([ph[i].waitForEvent('download', { timeout: 8000 }), ph[i].click('#kShare')]); await dl.saveAs(out + `/k${i}-karne.png`); log.push('karne indirildi ' + i); } catch (e) { log.push('KARNE HATA ' + i + ' ' + e.message.slice(0, 120)); } }
+  if (process.env.LNG === 'en') { const miss = new Set(); for (const p of [host, ...ph]) for (const m of await p.evaluate(() => [...(window.__i18nMissed || [])])) miss.add(m); console.log('untranslated', miss.size); for (const m of miss) console.log('  · ' + m); }
   console.log('errors', JSON.stringify(errs.slice(0, 12)));
   await br.close();
 })().catch((e) => { console.error('E2E FAIL', e.message.slice(0, 400)); process.exit(1); });

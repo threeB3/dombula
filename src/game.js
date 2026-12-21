@@ -176,11 +176,13 @@ export function start(s) {
 }
 
 // ---------- özel toplar ----------
+const crowd = (s, n) => (holders(s, n).length <= 4 ? 0 : 1);
 function activateSpecials(s) {
   if (s.specialsOn) return; s.specialsOn = true;
   const { golden, swap } = s.rules; if (!golden && !s.thiefLeft && !swap) return;
   const held = heldNumbers(s), rest = undrawn(s);
-  const heldRest = shuffled(rest.filter((n) => held.has(n)));
+  // Kalabalık odada düello çok kişiye yayılmasın: önce en fazla 4 kartta bulunan sayılar seçilir.
+  const heldRest = shuffled(rest.filter((n) => held.has(n))).sort((a, b) => crowd(s, a) - crowd(s, b));
   let lost = 0;
   for (let i = 0; i < golden; i++) { const n = heldRest.shift(); if (n === undefined) lost++; else s.specials[n] = 'golden'; }
   for (let i = 0; i < s.thiefLeft; i++) { const n = heldRest.shift(); if (n !== undefined) s.specials[n] = 'thief'; }
@@ -192,7 +194,7 @@ function activateSpecials(s) {
 // Sahibi çıkmayan top küreye döner: çekilmemiş ve bir kartta bulunan başka bir sayıya saklanır.
 function rehide(s, type) {
   const held = heldNumbers(s);
-  const c = shuffled(undrawn(s).filter((n) => held.has(n) && !s.specials[n]));
+  const c = shuffled(undrawn(s).filter((n) => held.has(n) && !s.specials[n])).sort((a, b) => crowd(s, a) - crowd(s, b));
   if (!c.length) return false;
   s.specials[c[0]] = type; return true;
 }
@@ -364,7 +366,7 @@ export function settle(s, now) {
   const c = s.players.filter((p) => prizeCount(s, p.id) === min);
   const at = Math.max(now, s.revealAt, s.duelResult?.until || 0) + 1500;
   if (c.length === 1) s.pending = { pid: c[0].id, kind: 'gift', source: 'kalan', deadline: at + T.pick };
-  else startDuel(s, 'kalan', c.map((p) => p.id), at + T.duelLead);
+  else startDuel(s, 'kalan', shuffled(c).slice(0, 4).map((p) => p.id), at + T.duelLead);   // kalabalık odada en fazla 4 kişi, kurayla
 }
 function finish(s, why) {
   if (s.pool && s.phase === 'game') {   // sahibi çıkmayan paylar 3. tombalayı yapana eklenir; o da yoksa dağıtılmadı diye gösterilir
