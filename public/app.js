@@ -43,11 +43,13 @@ function confetti(n = 140) {
 }
 
 /* ---------- oyun karnesi: 1080x1920 hikâye görseli ---------- */
+const KARNE_MAS = { sampiyon: 'm-sari-silindir', duello: 'm-mavi-silindir', gozu: 'm-teal-parti', yalanci: 'm-sari-parti', sontas: 'm-yesil-silindir', avci: 'm-sari-bilet', kilpayi: 'm-mavi-parti', bahtsiz: 'maskot', parmak: 'm-yesil-parti', kor: 'm-teal-parti', sessiz: 'm-mavi-silindir', hakem: 'm-yesil-silindir', paratoner: 'm-sari-parti' };
+const karneMas = (k) => `/img/${KARNE_MAS[k.key] || 'maskot'}.png`;
 const KARNE_BG = { sampiyon: '#FFD766', duello: '#FF9CC2', gozu: '#B9A5F2', yalanci: '#FF9CC2', sontas: '#8EC5F5', avci: '#FFD766', kilpayi: '#8EC5F5', bahtsiz: '#B9A5F2', parmak: '#43C98B', kor: '#FFD766', sessiz: '#43C98B', hakem: '#8EC5F5', paratoner: '#43C98B' };
 async function karneBlob(name, k) {
   const W = 1080, H = 1920, INK = '#1B2350', c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   try { await Promise.all([document.fonts.load('400 100px "Lilita One"'), document.fonts.load('400 100px "Dombula Display"', 'ĞŞİ'), document.fonts.load('700 40px "DM Sans"'), document.fonts.load('400 40px "DM Sans"')]); } catch (e) {}
-  const img = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = '/img/maskot.png'; });
+  const img = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = karneMas(k); });
   const D = '"Dombula Display", "Arial Black", sans-serif', L = '"Lilita One", "Arial Black", sans-serif', B = '"DM Sans", system-ui, sans-serif';
   const rr = (px, py, w, h, r) => { x.beginPath(); x.moveTo(px + r, py); x.arcTo(px + w, py, px + w, py + h, r); x.arcTo(px + w, py + h, px, py + h, r); x.arcTo(px, py + h, px, py, r); x.arcTo(px, py, px + w, py, r); x.closePath(); };
   const wrap = (text, maxW) => { const out = []; let line = ''; for (const w of String(text).split(/\s+/)) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; };
@@ -103,7 +105,7 @@ function applyStamp(root, st) {
 function connect(code, token, on) {
   let ws, closed = false, tries = 0, offset = 0, pingT, queue = [];
   let got = false, waitEl = null;
-  const waitT = setTimeout(() => { if (got || closed) return; waitEl = document.createElement('div'); waitEl.className = 'center'; waitEl.style.cssText = 'position:fixed;inset:0;background:var(--paper);z-index:50'; waitEl.innerHTML = '<div class="logo">DOMBULA</div><h2>Bağlanıyor…</h2><p>Oda ile canlı bağlantı kuruluyor. Uzun sürerse sayfayı yenile ya da başka bir internet bağlantısı dene.</p>'; document.body.appendChild(waitEl); }, 2500);
+  const waitT = setTimeout(() => { if (got || closed) return; waitEl = document.createElement('div'); waitEl.className = 'center'; waitEl.style.cssText = 'position:fixed;inset:0;background:var(--paper);z-index:50'; waitEl.innerHTML = '<img class="mas" src="/img/m-sari-bilet.png" alt=""><div class="logo">DOMBULA</div><h2>Bağlanıyor…</h2><p>Oda ile canlı bağlantı kuruluyor. Uzun sürerse sayfayı yenile ya da başka bir internet bağlantısı dene.</p>'; document.body.appendChild(waitEl); }, 2500);
   const arrived = () => { got = true; clearTimeout(waitT); if (waitEl) { waitEl.remove(); waitEl = null; } };
   const open = () => {
     if (closed) return;
@@ -151,17 +153,47 @@ function message(title, text, back = true) {
    ===================================================================== */
 function Landing() {
   const w = el('div', 'land');
-  w.innerHTML = `<div class="logo">DOMBULA</div>
+  w.innerHTML = `<img class="hero-mas" src="/img/maskot.png" alt="" width="218" height="219"><div class="logo plain">DOMBULA</div>
   <p class="lead">Kart yok, fiş yok. Bir ekranda küre döner, herkesin telefonu kartı olur.</p>
   <div class="cta"><button class="btn primary big" id="goSetup">Oda kur</button></div>
   <form class="joinrow" id="joinForm"><input class="field" id="joinCode" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="ODA KODU" aria-label="Oda kodu"><button class="btn sky">Odaya katıl</button></form>
   <div id="resume"></div>
-  <div class="steps">
+  <div class="steps" id="nasil">
     <div class="step-card" style="background:var(--sky)"><b>1. Odayı kur</b>Tablette ya da televizyonda oyunu seç, kuralları belirle. Ekranda bir QR çıkar.</div>
     <div class="step-card" style="background:var(--butter)"><b>2. Herkes kartını seçer</b>QR'ı okutan adını yazar, 100 karttan birini ve damgasını seçer. Uygulama indirmek yok.</div>
     <div class="step-card" style="background:var(--pink)"><b>3. Çek, damgala, bağır</b>Toplar düşer, herkes kendi telefonunda damgalar. Tombalayı küre kontrol eder.</div>
   </div>`;
   app.appendChild(w);
+  const more = el('div', 'lmore');
+  const modes = [
+    ['mint', 'Saf Heyecan', 'Klasik Mod', 'Bildiğiniz tombala: 1., 2. ve 3. tombala. Ödülleri siz yazarsınız; isterseniz altın, hırsız ve takas toplarını açarsınız.', ''],
+    ['coral', 'Sürpriz Paketler', 'Hediyeli Parti Modu', 'Masaya koyduğunuz numaralı paketleri sırayla dağıtın. Altın top paket kazandırır, hırsız top başkasının paketini kapar.', ''],
+    ['butter', 'Acılı & Yaramaz', 'Cezalı Mod', 'Tombalayı yapan, masadan birine ceza verir. Aile ve Acılı olmak üzere iki ceza destesi hazırlanıyor.', 'Yakında'],
+    ['teal', 'Skor & Hesap', 'Ödül Havuzu Hesabı', 'Dombula para toplamaz ve tutmaz. Masanın kendi belirlediği ödülden kimin ne kadar kazandığını hesaplar.', 'Yakında'],
+  ];
+  const karnes = [
+    ['Gecenin Bahtsızı', '85 top çıktı, ödül ona uğramadı. Bütün şansını seneye sakladı.'],
+    ['Işık Hızında Parmak', 'Çıkan sayıyı ortalama 1,4 saniyede damgaladı.'],
+    ['Son Taş Bükücü', 'Son tombalayı o yaptı ve salonu ayağa kaldırdı.'],
+    ['Düello Fatihi', 'Girdiği 3 düellonun 3 tanesini kazandı. Karşısına çıkana acımadı.'],
+  ];
+  const titles = ['Yılbaşı Şampiyonu', 'Düello Fatihi', 'Gözü Pakette', 'Yalancı Alarm', 'Son Taş Bükücü', 'Hediye Avcısı', 'Kıl Payı Kaçıran', 'Gecenin Bahtsızı', 'Işık Hızında Parmak', 'Kör Nişancı', 'Sessiz Fırtına', 'Koltuk Hakemi', 'Taş Paratoneri'];
+  const faq = [
+    ['Dombula ücretli mi? Uygulama para topluyor mu?', 'Hayır. Dombula ücretsiz bir parti oyunudur. Uygulamada para yatırma, para toplama, bakiye ya da bahis yoktur. Ödülleri masa kendi arasında belirler; Dombula yalnızca kimin ne kazandığını gösterir.'],
+    ['Telefonuma bir şey indirmem ya da hesap açmam gerekiyor mu?', 'Hayır. QR kodu okutursun, adını yazarsın, kartını seçersin. Her şey tarayıcıda çalışır; üyelik ve indirme yok.'],
+    ['Bir oyunda aynı anda kaç kişi oynayabilir?', '2 ile 25 kişi arasında. Bir ekran küre olur (tablet, bilgisayar ya da televizyon), herkes kendi telefonunu kart olarak kullanır.'],
+    ['Çekilişin hilesiz olduğunu nereden bileceğiz?', 'Topların sırası oyun başlarken sunucuda, kriptografik rastgele sayı üreticisiyle bir kez belirlenir ve hiçbir cihaza gönderilmez. Ev sahibi dahil kimse sıradaki topu göremez. 100 kartın hepsinde 25 sayı vardır; hangi kartı seçtiğin şansını değiştirmez.'],
+    ['Oyunda bağlantım koparsa veya sayfa yenilenirse biletim yanar mı?', 'Yanmaz. Kartın ve damgaların sunucuda durur. Aynı telefonda aynı tarayıcıyla sayfayı yeniden açınca kaldığın yerden devam edersin.'],
+    ['Tombala nasıl ilan edilir?', 'Sırası dolan bağırır. Ev sahibi küre ekranında "Tombala kontrol"e basıp oyuncuyu seçer; küre kartı tarar ve ya "TOMBALA!" ya da "YALAN!" der. Oyun bitince herkesin telefonunda karnesi açılır.'],
+  ];
+  more.innerHTML = `<section class="lsec" id="modlar"><h2>Her Masaya Uygun 4 Mod</h2><div class="mgrid">${modes.map(([c, tag, t, d, soon], i) => `<article class="mcard" style="background:var(--${c})${c === 'teal' ? ';color:#fff' : ''}"><div class="mtags"><span class="mtag">${tag}</span>${soon ? `<span class="mtag soon">${soon}</span>` : ''}</div><h3>${t}</h3><p>${d}</p><span class="mnum" aria-hidden="true">${i + 1}</span></article>`).join('')}</div></section>
+  <section class="lsec sky" id="karne"><h2>Oyun Sonu Karnen Hazır</h2><p class="lsub">Oyun bitince herkesin telefonunda bir karne açılır: adın, o geceki sayıların ve sana yakışan bir unvan. Tek dokunuşla hikâyende paylaşırsın.</p>
+    <div class="kgrid">${karnes.map(([t, d], i) => `<article class="kex" style="--rot:${[-1.5, 1, -1, 1.5][i]}deg"><header><span>OYUN KARNESİ</span><span>№ 0${i + 1}</span></header><div><img src="/img/${['m-mavi-parti', 'm-yesil-silindir', 'm-sari-parti', 'm-teal-parti'][i]}.png" alt=""><h3>${t}</h3><p>${d}</p></div></article>`).join('')}</div>
+    <p class="lnote">Bunlar örnek. Gerçek karnedeki unvan ve sayılar o oyunda olanlardan çıkar. Toplam ${titles.length} unvan var:</p><div class="chips">${titles.map((t, i) => `<span class="tchip${i % 3 === 0 ? ' y' : ''}">${t}</span>`).join('')}</div></section>
+  <section class="lsec" id="sss"><h2>Sıkça Sorulan Sorular</h2><div class="faq">${faq.map(([q, a], i) => `<details${i === 0 ? ' open' : ''}><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>
+  <footer class="lfoot"><div class="lfoot-in"><div class="logo foot">DOMBULA</div><nav><button data-go="nasil">Nasıl oynanır?</button><button data-go="modlar">Modlar</button><button data-go="karne">Karne</button><button data-go="sss">Sorular</button></nav><p>© 2026 Dombula. Tarayıcıdan oynanan tombala. Para toplamaz, para tutmaz; kahkaha ve tatlı rekabet içerir.</p></div></footer>`;
+  app.appendChild(more);
+  more.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { const t = document.getElementById(b.dataset.go); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
   $('goSetup').onclick = () => nav('/kur');
   $('joinForm').onsubmit = (e) => { e.preventDefault(); const c = $('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 5) nav('/oda/' + c); else toast('Oda kodu 5 karakter.'); };
   const last = store.get('tg.lasthost');
@@ -450,7 +482,7 @@ function Host(code) {
   }
   function buildFinal(b) {
     const s = S, left = s.prizes.filter((g) => !g.owner);
-    b.classList.remove('wide'); b.appendChild(el('div', 'otitle ok', s.rules.pick ? 'PAKETLERİ AÇIN!' : 'OYUN BİTTİ'));
+    b.classList.remove('wide'); { const im = el('img', 'mas'); im.src = '/img/m-sari-parti.png'; im.alt = ''; b.appendChild(im); } b.appendChild(el('div', 'otitle ok', s.rules.pick ? 'PAKETLERİ AÇIN!' : 'OYUN BİTTİ'));
     b.appendChild(el('p', '', left.length ? `Oyun bitirildi. ${s.prizes.length} ödülden ${s.prizes.length - left.length} tanesi dağıtıldı.` : 'Bütün ödüller sahibini buldu.'));
     const f = el('div', 'final');
     s.players.map((p) => ({ p, g: s.prizes.filter((x) => x.owner === p.id) })).sort((a, c) => c.g.length - a.g.length).forEach(({ p, g }) => { f.appendChild(el('div', '', `<span><span class="dot" style="background:${p.color};vertical-align:middle"></span> ${esc(p.name)}${s.karne && s.karne[p.id] ? ` <small class="unvan">${esc(s.karne[p.id].title)}</small>` : ''}</span><span>${g.map((x) => `<span class="chip">${esc(x.label || x.n)}</span>`).join('') || 'Ödül yok'}</span>`)); });
@@ -495,7 +527,7 @@ function Player(code) {
 
   function buildJoin() {
     root.innerHTML = ''; const c = el('div', 'center');
-    c.innerHTML = `<div class="logo">DOMBULA</div><span class="tag">Oda ${esc(code)}</span><h2>Adın ne?</h2><form id="nf" style="display:contents"><input class="field" id="nameIn" maxlength="14" autocomplete="off" placeholder="Adın" aria-label="Adın"><button class="btn primary">Devam</button></form><div class="err" id="perr"></div>`;
+    c.innerHTML = `<img class="mas" src="/img/m-mavi-parti.png" alt=""><div class="logo">DOMBULA</div><span class="tag">Oda ${esc(code)}</span><h2>Adın ne?</h2><form id="nf" style="display:contents"><input class="field" id="nameIn" maxlength="14" autocomplete="off" placeholder="Adın" aria-label="Adın"><button class="btn primary">Devam</button></form><div class="err" id="perr"></div>`;
     root.appendChild(c);
     $('nf').onsubmit = (e) => { e.preventDefault(); const v = $('nameIn').value.trim(); if (!v) { $('perr').textContent = 'Bir ad yaz.'; return; } $('perr').textContent = ''; send({ t: 'join', name: v }); };
   }
@@ -647,7 +679,7 @@ function Player(code) {
     if (!k) { b.append(el('div', 'otitle ok', 'OYUN BİTTİ'), el('p', '', prizes)); return; }
     b.classList.add('kbox');
     b.innerHTML = `<div class="karne" style="--kbg:${KARNE_BG[k.key] || '#FFD766'}"><div class="k-top"><span class="k-logo">DOMBULA</span><span>OYUN KARNESİ</span></div>
-      <div class="k-card"><img class="k-mas" src="/img/maskot.png" alt=""><div class="k-name">${esc(m.name)}</div><div class="k-sub">Bu gecenin unvanı</div><div class="k-title">${esc(k.title)}</div><p class="k-line">${esc(k.line)}</p>
+      <div class="k-card"><img class="k-mas" src="${karneMas(k)}" alt=""><div class="k-name">${esc(m.name)}</div><div class="k-sub">Bu gecenin unvanı</div><div class="k-title">${esc(k.title)}</div><p class="k-line">${esc(k.line)}</p>
       <div class="k-stats">${k.stats.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div></div></div>
       <p class="fine">${prizes}</p><button class="btn primary big" id="kShare">Hikâyende paylaş</button><p class="fine" id="kMsg"></p><button class="btn mint" id="kNew">Kendi odanı kur</button>`;
     // Görsel önceden hazırlanır: paylaşım penceresi dokunuşun hemen ardından açılabilsin.
