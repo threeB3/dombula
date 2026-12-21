@@ -13,8 +13,8 @@ const B = 'http://127.0.0.1:8787', out = process.argv[2] || '/home/claude/test';
   for (let i = 0; i < 3; i++) {
     const p = await mk(390, 780, names[i]); ph.push(p);
     await p.goto(`${B}/oda/${code}`); await p.fill('#nameIn', names[i]); await p.click('#nf .btn'); await p.waitForSelector('#cards .slide'); await p.waitForTimeout(500);
-    if (i === 0) { await p.click('#sGlyphs button:nth-child(2)'); await p.click('#sCols button:nth-child(3)'); await p.screenshot({ path: out + '/a2-pick.png' }); }
-    await p.click('#pickGo'); await p.click('#pickYes'); await p.waitForSelector('#acc');
+    if (i === 0) await p.screenshot({ path: out + '/a2-pick.png' });
+    await p.click('#pickGo'); await p.waitForSelector('#pickYes'); if (i === 0) { await p.click('#sGlyphs button:nth-child(2)'); await p.click('#sCols button:nth-child(3)'); await p.screenshot({ path: out + '/a2b-stamp.png' }); } await p.click('#pickYes'); await p.waitForSelector('#acc');
     if (i === 0) await p.screenshot({ path: out + '/a3-rules.png', fullPage: true });
     if (i === 0) { await host.waitForTimeout(300); await host.screenshot({ path: out + '/a4-lobby.png' }); }
     await p.check('#acc'); await p.click('#accGo'); await p.waitForSelector('#play .tcard');

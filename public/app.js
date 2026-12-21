@@ -45,7 +45,7 @@ function confetti(n = 140) {
 /* ---------- kart ---------- */
 function cardEl(id, opts = {}) {
   const card = makeCard(id), root = el('div', 'tcard c' + (id % 6));
-  root.appendChild(el('div', 'tcard-head', `<span class="tcard-no">#${pad3(id)}</span><span class="tcard-brand">${esc(opts.label || 'TOMBALA')}</span>`));
+  root.appendChild(el('div', 'tcard-head', `<span class="tcard-no">#${pad3(id)}</span><span class="tcard-brand">${esc(opts.label || 'DOMBULA')}</span>`));
   const grid = el('div', 'tgrid');
   card.rows.forEach((row, r) => row.forEach((n) => {
     const cell = el(n && opts.tap ? 'button' : 'div', 'tcell' + (n ? ' num' : '')); cell.dataset.r = r;
@@ -122,7 +122,7 @@ function Landing() {
   <div class="steps">
     <div class="step-card" style="background:var(--sky)"><b>1. Odayı kur</b>Tablette ya da televizyonda oyunu seç, kuralları belirle. Ekranda bir QR çıkar.</div>
     <div class="step-card" style="background:var(--butter)"><b>2. Herkes kartını seçer</b>QR'ı okutan adını yazar, 100 karttan birini ve damgasını seçer. Uygulama indirmek yok.</div>
-    <div class="step-card" style="background:var(--pink)"><b>3. Çek, damgala, bağır</b>Toplar düşer, herkes kendi telefonunda damgalar. Çinkoyu küre kontrol eder.</div>
+    <div class="step-card" style="background:var(--pink)"><b>3. Çek, damgala, bağır</b>Toplar düşer, herkes kendi telefonunda damgalar. Tombalayı küre kontrol eder.</div>
   </div>`;
   app.appendChild(w);
   $('goSetup').onclick = () => nav('/kur');
@@ -137,7 +137,7 @@ function JoinCode() {
   $('jf').onsubmit = (e) => { e.preventDefault(); const v = $('jc').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v.length === 5) nav('/oda/' + v); else toast('Oda kodu 5 karakter.'); };
 }
 function Setup() {
-  const R = { mode: 'parti', gifts: 8, thief: 2, swap: 1, labels: ['', '', ''] };
+  const R = { mode: 'parti', gifts: 8, thief: 2, swap: 1, labels: ['', '', ''], goldLabel: '', k: { golden: 0, thief: 0, swap: 0 } };
   const w = el('div', 'setup'); app.appendChild(w);
   const draw = () => {
     w.innerHTML = '';
@@ -145,22 +145,34 @@ function Setup() {
     const p = el('div', 'panel'); w.appendChild(p);
     p.appendChild(el('h2', '', 'Hangi oyun?'));
     const modes = el('div', 'modes');
-    [['parti', 'Hediyeli parti', 'Numaralı paketler, altın top, hırsız top, takas ve düello. 1, 2, 3, 4 ve 5 sırayı ilk dolduran birer paket seçer.'], ['klasik', 'Klasik tombala', '1. çinko, 2. çinko ve tombala. Sürpriz yok; ödülleri sen yazarsın.']].forEach(([k, t, d]) => { const b = el('button', 'mode' + (R.mode === k ? ' sel' : ''), `<b>${t}</b><span>${d}</span>`); b.onclick = () => { R.mode = k; draw(); }; modes.appendChild(b); });
+    [['parti', 'Hediyeli parti', 'Numaralı paketler, altın top, hırsız top, takas ve düello. 1, 2, 3, 4 ve 5 sırayı ilk dolduran birer paket seçer.'], ['klasik', 'Klasik tombala', '1., 2. ve 3. tombala. Ödülleri sen yazarsın; özel topları istersen açarsın.']].forEach(([k, t, d]) => { const b = el('button', 'mode' + (R.mode === k ? ' sel' : ''), `<b>${t}</b><span>${d}</span>`); b.onclick = () => { R.mode = k; draw(); }; modes.appendChild(b); });
     p.appendChild(modes);
     const stepper = (title, desc, min, max, key) => { const row = el('div', 'opt', `<div><b>${title}</b><span>${desc}</span></div>`), st = el('div', 'step'), out = el('output'); out.textContent = R[key]; const mk = (t, d) => { const b = el('button'); b.textContent = t; b.setAttribute('aria-label', title + (d > 0 ? ' artır' : ' azalt')); b.onclick = () => { R[key] = Math.max(min, Math.min(max, R[key] + d)); draw(); }; return b; }; st.append(mk('−', -1), out, mk('+', 1)); row.appendChild(st); p.appendChild(row); };
+    // Özel top: açık/kapalı düğmesi, açıksa adet.
+    const special = (title, desc, max, key, obj, dflt) => {
+      const on = obj[key] > 0, row = el('div', 'opt', `<div><b>${title}</b><span>${desc}</span></div>`), box = el('div', 'step');
+      const sw = el('button', 'sw' + (on ? ' on' : '')); sw.textContent = on ? 'Açık' : 'Kapalı'; sw.setAttribute('aria-pressed', on ? 'true' : 'false'); sw.setAttribute('aria-label', title);
+      sw.onclick = () => { obj[key] = on ? 0 : dflt; draw(); }; box.appendChild(sw);
+      if (on) { const out = el('output'); out.textContent = obj[key]; const mk = (t, d) => { const b = el('button'); b.textContent = t; b.setAttribute('aria-label', title + (d > 0 ? ' artır' : ' azalt')); b.onclick = () => { obj[key] = Math.max(1, Math.min(max, obj[key] + d)); draw(); }; return b; }; box.append(mk('−', -1), out, mk('+', 1)); }
+      row.appendChild(box); p.appendChild(row);
+    };
     if (R.mode === 'parti') {
       stepper('Paket sayısı', "Paketlerin üstüne 1'den başlayarak numara yaz.", 5, 16, 'gifts');
-      p.appendChild(el('div', 'opt', `<div><b>Altın top</b><span>Paket sayısından 5 sıra ödülü çıkınca kalan. Sayı kimin kartındaysa paket kazanır.</span></div><div class="step"><output>${R.gifts - 5}</output></div>`));
-      stepper('Hırsız top', 'Sayı kimdeyse başkasının paketini çalar. Toplam çalma sayısıdır.', 0, 4, 'thief');
-      stepper('Takas topu', 'Kartlar oyuncular arasında damgalarıyla karışır.', 0, 3, 'swap');
+      p.appendChild(el('div', 'opt', `<div><b>Altın top</b><span>${R.gifts > 5 ? 'Paket sayısından 5 tombala ödülü çıkınca kalan. Sayı kimin kartındaysa paket kazanır.' : 'Kapalı. Açmak için paket sayısını 5\'in üstüne çıkar.'}</span></div><div class="step"><output>${R.gifts - 5}</output></div>`));
+      special('Hırsız top', 'Sayı kimdeyse başkasının paketini çalar. Adet, toplam çalma sayısıdır.', 4, 'thief', R, 2);
+      special('Takas topu', 'Kartlar oyuncular arasında damgalarıyla karışır.', 3, 'swap', R, 1);
     } else {
-      ['1. Çinko ödülü', '2. Çinko ödülü', 'Tombala ödülü'].forEach((t, i) => { const row = el('div', 'opt', `<div><b>${t}</b><span>${i === 2 ? 'Kartın 5 sırasını da dolduran.' : `Kartında ${i + 1} sırayı ilk dolduran.`} Ne yazarsan o görünür.</span></div>`); const inp = el('input', 'txt'); inp.maxLength = 28; inp.placeholder = ['Örn. çikolata', 'Örn. bulaşık yok', 'Örn. büyük ödül'][i]; inp.value = R.labels[i]; inp.setAttribute('aria-label', t); inp.oninput = () => { R.labels[i] = inp.value; }; row.appendChild(inp); p.appendChild(row); });
+      ['1. Tombala ödülü', '2. Tombala ödülü', '3. Tombala ödülü'].forEach((t, i) => { const row = el('div', 'opt', `<div><b>${t}</b><span>${i === 2 ? 'Kartın 5 sırasını da dolduran.' : `Kartında ${i + 1} sırayı ilk dolduran.`} Ne yazarsan o görünür.</span></div>`); const inp = el('input', 'txt'); inp.maxLength = 28; inp.placeholder = ['Örn. çikolata', 'Örn. bulaşık yok', 'Örn. büyük ödül'][i]; inp.value = R.labels[i]; inp.setAttribute('aria-label', t); inp.oninput = () => { R.labels[i] = inp.value; }; row.appendChild(inp); p.appendChild(row); });
+      special('Altın top', 'Sayı kimin kartındaysa altın top ödülünü alır. Her top ayrı bir ödüldür.', 5, 'golden', R.k, 1);
+      if (R.k.golden) { const row = el('div', 'opt', '<div><b>Altın top ödülü</b><span>Ne yazarsan o görünür.</span></div>'); const inp = el('input', 'txt'); inp.maxLength = 28; inp.placeholder = 'Örn. sürpriz'; inp.value = R.goldLabel; inp.setAttribute('aria-label', 'Altın top ödülü'); inp.oninput = () => { R.goldLabel = inp.value; }; row.appendChild(inp); p.appendChild(row); }
+      special('Hırsız top', 'Sayı kimdeyse başkasının kazandığı ödülü alır. Adet, toplam çalma sayısıdır.', 4, 'thief', R.k, 1);
+      special('Takas topu', 'Kartlar oyuncular arasında damgalarıyla karışır.', 3, 'swap', R.k, 1);
     }
-    p.appendChild(el('p', '', 'Odayı kurunca kurallar kilitlenir. 2 ila 8 kişi oynar.'));
+    p.appendChild(el('p', '', 'Odayı kurunca kurallar kilitlenir. 2 ila 25 kişi oynar.'));
     const err = el('div', 'err'); p.appendChild(err);
     const go = btn('Odayı kur', 'primary big', async () => {
       go.disabled = true; err.textContent = '';
-      try { const r = await fetch('/api/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(R) }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Oda kurulamadı.'); store.set('tg.host.' + d.code, d.hostToken); store.set('tg.lasthost', d.code); nav('/kure/' + d.code); }
+      try { const r = await fetch('/api/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(R.mode === 'klasik' ? { mode: 'klasik', labels: R.labels, goldLabel: R.goldLabel, ...R.k } : { mode: 'parti', gifts: R.gifts, thief: R.thief, swap: R.swap }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Oda kurulamadı.'); store.set('tg.host.' + d.code, d.hostToken); store.set('tg.lasthost', d.code); nav('/kure/' + d.code); }
       catch (e) { err.textContent = e.message || 'Oda kurulamadı. İnternetini kontrol et.'; go.disabled = false; }
     });
     p.appendChild(go);
@@ -227,10 +239,10 @@ function Host(code) {
     renderGame(); renderOverlay();
   }
   function drawEffects(d) {
-    if (d.special === 'golden') showBanner(`ALTIN TOP: ${d.n}`, d.lost ? 'Bu sayı kimsede yok. Top küreye geri saklandı.' : 'Sayı kimin kartındaysa paket kazanır.', 'golden');
+    if (d.special === 'golden') showBanner(`ALTIN TOP: ${d.n}`, d.lost ? 'Bu sayı kimsede yok. Top küreye geri saklandı.' : S.rules.pick ? 'Sayı kimin kartındaysa paket kazanır.' : 'Sayı kimin kartındaysa altın top ödülünü alır.', 'golden');
     else if (d.special === 'thief') {
-      if (d.escaped) { showBanner(`HIRSIZ TOP: ${d.n}`, 'Çalacak paket bulamadı...', 'thief'); setTimeout(async () => { Snd.whoosh(); cage && await cage.escape(); showBanner('Hırsız kaçtı!', d.hidden ? 'Küreye geri atladı, başka bir sayıya saklandı.' : 'Saklanacak yer bulamadı, kayboldu.', 'thief'); }, 1400); }
-      else showBanner(`HIRSIZ TOP: ${d.n}`, 'Sayı kimdeyse başkasının paketini çalar.', 'thief');
+      if (d.escaped) { showBanner(`HIRSIZ TOP: ${d.n}`, 'Çalacak ödül bulamadı...', 'thief'); setTimeout(async () => { Snd.whoosh(); cage && await cage.escape(); showBanner('Hırsız kaçtı!', d.hidden ? 'Küreye geri atladı, başka bir sayıya saklandı.' : 'Saklanacak yer bulamadı, kayboldu.', 'thief'); }, 1400); }
+      else showBanner(`HIRSIZ TOP: ${d.n}`, S.rules.pick ? 'Sayı kimdeyse başkasının paketini çalar.' : 'Sayı kimdeyse başkasının ödülünü alır.', 'thief');
     } else if (d.special === 'swap') { Snd.whoosh(); showBanner(`TAKAS TOPU: ${d.n}`, 'Kartlar damgalarıyla birlikte el değiştirdi: ' + (d.map || []).map((m) => `${nameOf(S, m.pid)} → #${pad3(m.card)}`).join(' · '), 'swap', 9000); }
   }
   function showBanner(title, sub, tone, ms = 5200) { banner = { title, sub, tone }; renderBanner(); clearTimeout(bannerT); bannerT = setTimeout(() => { banner = null; renderBanner(); }, ms); }
@@ -240,13 +252,13 @@ function Host(code) {
   function buildLobby() {
     app.innerHTML = ''; const w = el('div', 'lobby');
     w.innerHTML = `<div class="panel" style="text-align:center"><div class="logo" style="align-self:center">DOMBULA</div><b>Telefonla okut, adını yaz, kartını seç</b><div class="qr" id="qr"></div><div class="roomcode">${esc(code)}</div><span style="font-size:.85rem">QR açılmazsa: <b>${esc(location.host)}/katil</b> adresine girip bu kodu yazın.</span></div>
-    <div class="panel"><h2>Oda ${esc(code)}</h2><div class="locked" id="lkRules"></div><div class="plist" id="plist"></div><div class="err" id="lerr"></div><div id="lstart"></div></div>`;
+    <div class="panel"><h2>Oda ${esc(code)}</h2><div class="locked" id="lkRules"></div><div id="lstart"></div><div class="err" id="lerr"></div><div class="plist" id="plist"></div></div>`;
     app.appendChild(w);
     try { new window.QRCode($('qr'), { text: `${location.origin}/oda/${code}`, width: 230, height: 230, correctLevel: window.QRCode.CorrectLevel.M }); } catch (e) { $('qr').textContent = 'QR çizilemedi. Oda kodunu kullanın.'; }
     const st = btn('Oyunu başlat', 'primary big'); st.id = 'startBtn'; arm(st, 'Emin misin? Kartlar kilitlenir', () => send({ t: 'start' })); $('lstart').appendChild(st);
   }
   const STATUS = { isim: 'kart seçiyor', kurallar: 'kuralları okuyor', 'hazır': 'hazır' };
-  function rulesLine(r) { return r.mode === 'klasik' ? `Klasik tombala · ${r.labels.map(esc).join(' · ')}` : `Hediyeli parti · ${r.gifts} paket · ${r.golden} altın, ${r.thief} hırsız, ${r.swap} takas topu`; }
+  function rulesLine(r) { const sp = [r.golden && `${r.golden} altın`, r.thief && `${r.thief} hırsız`, r.swap && `${r.swap} takas`].filter(Boolean).join(', '); return r.mode === 'klasik' ? `Klasik tombala · ${r.labels.map(esc).join(' · ')}` + (sp ? ` · ${sp} topu` : '') : `Hediyeli parti · ${r.gifts} paket · ${r.golden} altın, ${r.thief} hırsız, ${r.swap} takas topu`; }
   function renderLobby() {
     $('lkRules').innerHTML = 'Kurallar kilitli: ' + rulesLine(S.rules);
     const l = $('plist'); l.innerHTML = '';
@@ -265,7 +277,7 @@ function Host(code) {
   function buildGame() {
     app.innerHTML = ''; const w = el('div', 'host');
     w.innerHTML = `<div class="topbar"><div class="logo">DOMBULA</div><div class="info" id="hInfo"></div><span class="pill" id="offline" hidden>Bağlantı koptu, yeniden deneniyor</span>
-      <button class="btn small butter" id="bCheck">Çinko kontrol</button><button class="btn small" id="bSnd"></button><button class="btn small" id="bMenu">Menü</button></div>
+      <button class="btn small butter" id="bCheck">Tombala kontrol</button><button class="btn small" id="bSnd"></button><button class="btn small" id="bMenu">Menü</button></div>
     <div class="hmain"><div class="stagecol"><div class="stage" id="stage"><canvas id="gl"></canvas><div class="fallball" id="fall" hidden></div><div class="banner" id="banner" hidden></div></div>
       <div class="ctl"><div class="lb" id="lb">?</div><div class="hist" id="hist"></div><button class="btn primary" id="bDraw">TOP ÇEK</button></div></div>
     <div class="side"><div class="target" id="target"></div><div><div class="sec-h"><h3 id="pzTitle">Paketler</h3><span id="pzInfo"></span></div><div class="gifts" id="gifts"></div></div>
@@ -310,17 +322,17 @@ function Host(code) {
     s.players.forEach((p) => { const mine = s.prizes.filter((g) => g.owner === p.id); const c = el('div', 'pl'); c.style.borderColor = p.color; c.innerHTML = `<div class="pl-name"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</div><div class="pl-sub">Kart #${pad3(p.card)}</div><div>${mine.map((g) => `<span class="chip">${esc(g.label || g.n)}</span>`).join('') || '<span class="pl-sub">Ödül yok</span>'}</div>`; ps.appendChild(c); });
     const bd = $('board'); bd.innerHTML = ''; const set = new Set(d);
     for (let n = 1; n <= 90; n++) { const x = el('span'); x.textContent = n; if (set.has(n)) x.className = 'd ' + (s.drawnSpecials[n] || ''); if (n === last) x.classList.add('last'); bd.appendChild(x); }
-    $('cageInfo').textContent = s.specialsOn && s.rules.mode === 'parti' ? `Kürede: ${s.inCage.golden} altın, ${s.inCage.thief} hırsız, ${s.inCage.swap} takas` : '';
+    $('cageInfo').textContent = s.specialsOn && (s.rules.golden || s.rules.thief || s.rules.swap) ? `Kürede: ${s.inCage.golden} altın, ${s.inCage.thief} hırsız, ${s.inCage.swap} takas` : '';
     renderBanner();
   }
   function renderTarget() {
     const t = $('target'); if (!t || !S) return; const s = S; let h, wait = false;
     if (s.phase === 'finished') h = 'Oyun bitti';
     else if (s.pending) { const left = Math.ceil((s.pending.deadline - net.now()) / 1000); wait = true;
-      h = left > 0 ? `${esc(nameOf(s, s.pending.pid))} telefonundan ${s.pending.kind === 'steal' ? 'çalacağı paketi' : 'paketini'} seçiyor<small>${Math.min(left, 60)} sn içinde seçmezse sen seçebilirsin.</small>` : `${esc(nameOf(s, s.pending.pid))} seçmedi<small>Onun yerine aşağıdan bir paket seç.</small>`;
+      h = left > 0 ? `${esc(nameOf(s, s.pending.pid))} telefonundan ${s.pending.kind === 'steal' ? (s.rules.pick ? 'çalacağı paketi' : 'alacağı ödülü') : 'paketini'} seçiyor<small>${Math.min(left, 60)} sn içinde seçmezse sen seçebilirsin.</small>` : `${esc(nameOf(s, s.pending.pid))} seçmedi<small>Onun yerine aşağıdan seç.</small>`;
       if ((left <= 0) !== t.dataset.late) { t.dataset.late = left <= 0 ? '1' : ''; if (left <= 0 && !t.dataset.rr) { t.dataset.rr = '1'; setTimeout(() => { t.dataset.rr = ''; renderGame(); }, 0); } } }
-    else if (s.need) h = `${s.stage + 1}. ${s.rules.pick ? 'paket' : 'ödül'}: kartında ${s.need} sırayı ilk dolduran` + (s.drawn.length >= 90 ? '<small>Küre boş. Kalan ödüller için Çinko kontrol yap.</small>' : '<small>Sırası dolan bağırsın, Çinko kontrol ile doğrula.</small>');
-    else h = 'Sıra ödülleri verildi<small>Kalan paketler altın toplarda. Çekmeye devam.</small>';
+    else if (s.need) h = `${s.stage + 1}. tombala: kartında ${s.need} sırayı ilk dolduran` + (s.drawn.length >= 90 ? '<small>Küre boş. Kalan ödüller için Tombala kontrol yap.</small>' : '<small>Sırası dolan bağırsın, Tombala kontrol ile doğrula.</small>');
+    else h = s.rules.pick ? 'Tombalalar verildi<small>Kalan paketler altın toplarda. Çekmeye devam.</small>' : 'Tombalalar verildi<small>Kürede altın top var. Çekmeye devam.</small>';
     if (t.dataset.h !== h) { t.dataset.h = h; t.innerHTML = h; t.classList.toggle('wait', wait); }
   }
 
@@ -384,7 +396,7 @@ function Host(code) {
     const c = scan.c;
     const x = btn('×', 'small', closeScan); x.setAttribute('aria-label', 'Kapat'); x.style.alignSelf = 'flex-end'; b.appendChild(x);
     b.appendChild(el('div', 'otitle ' + (scan.done && c.ok ? 'ok' : ''), scan.done ? esc(c.title) : 'BAKALIM...'));
-    b.appendChild(el('p', '', scan.done ? (c.ok ? `<b>${esc(c.name)}</b> ${c.need} sıra ödülünü kaptı.` + (S.rules.pick ? ' Şimdi telefonundan paketini seçecek.' : '') : `${esc(c.tease)} Hedef ${c.need} dolu sıra, sende ${c.have}.`) : `<b>${esc(c.name)}</b> · Kart #${pad3(c.card)} inceleniyor`));
+    b.appendChild(el('p', '', scan.done ? (c.ok ? `<b>${esc(c.name)}</b> ${c.stage + 1}. tombalayı yaptı.` + (S.rules.pick ? ' Şimdi telefonundan paketini seçecek.' : '') : `${esc(c.tease)} Hedef ${c.need} dolu sıra, sende ${c.have}.`) : `<b>${esc(c.name)}</b> · Kart #${pad3(c.card)} inceleniyor`));
     const holder = el('div'); holder.id = 'scanCard'; const drawn = new Set(S.drawn), ce = cardEl(c.card, { label: c.name });
     if (scan.done) ce.querySelectorAll('.tcell.num').forEach((cell) => { cell.classList.add(drawn.has(+cell.dataset.n) ? 'on' : 'miss'); });
     else scan.nums.slice(0, Math.max(0, scan.i + 1)).forEach((n) => { const cell = ce.querySelector(`[data-n="${n}"]`); if (cell) cell.classList.add(drawn.has(n) ? 'on' : 'miss'); });
@@ -424,7 +436,7 @@ function Player(code) {
   net = connect(code, store.get(tokenKey) || '', {
     state: (s) => pump.push(s),
     joined: (m) => { store.set(tokenKey, m.token); },
-    error: (m) => { const e = $('perr'); if (e) e.textContent = m.m; else toast(m.m); if (m.for === 'card') { $('pickConfirm') && ($('pickConfirm').hidden = true); $('pickGo') && ($('pickGo').hidden = false); } },
+    error: (m) => { if (m.for === 'card' && screen === 'pick') { pickStep = 1; buildPick(); } const e = $('perr'); if (e) e.textContent = m.m; else toast(m.m); },
   });
   tickT = setInterval(() => { if (S && screen === 'card') renderOverlay(); }, 250);
   const onResize = () => fitCard(); window.addEventListener('resize', onResize); window.addEventListener('orientationchange', onResize);
@@ -456,34 +468,45 @@ function Player(code) {
   let pickRaf;
   function pickCurrent() { const sc = $('cards'), mid = sc.scrollLeft + sc.clientWidth / 2; let best = 1, bd = 1e9; for (const s of sc.children) { const d = Math.abs(s.offsetLeft + s.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = +s.dataset.id; } } return best; }
   function pickGoto(id, smooth = true) { id = Math.max(1, Math.min(CARD_COUNT, id | 0)); const sc = $('cards'), s = sc.children[id - 1]; if (s) sc.scrollTo({ left: s.offsetLeft - (sc.clientWidth - s.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' }); }
+  // İki adım: önce kart, sonra damga. Her adımda tek iş, alttaki düğme hep görünür.
+  let pickStep = 1;
+  const pickHead = (step, title, text) => `<div class="pick-head"><div class="pick-top"><span class="tag">Oda ${esc(code)} · ${esc(me().name)}</span><span class="pdots" aria-label="Adım ${step} / 2"><i class="${step === 1 ? 'cur' : 'done'}">1</i><i class="${step === 2 ? 'cur' : ''}">2</i></span></div><h2>${title}</h2><p>${text}</p></div>`;
   function buildPick() {
-    root.innerHTML = ''; const w = el('div', 'pick');
-    w.innerHTML = `<div class="pad"><span class="tag">Oda ${esc(code)} · ${esc(me().name)}</span><h2>Kartını ve damganı seç</h2><p>Yana kaydır, 100 karttan birini beğen. Seçince bir daha değişmez.</p></div>
+    root.innerHTML = ''; const w = el('div', 'pick'); root.appendChild(w);
+    if (pickStep === 2 && chosen) return buildStamp(w);
+    pickStep = 1;
+    w.innerHTML = pickHead(1, 'Kartını seç', 'Yana kaydır ya da rastgele çek. Bütün kartların şansı aynı.') + `
       <div class="cards" id="cards" tabindex="0" aria-label="Kartlar"></div>
-      <div class="pick-ctl"><button class="btn small" id="pPrev" aria-label="Önceki kart">‹</button><input id="pJump" type="number" inputmode="numeric" min="1" max="100" placeholder="No" aria-label="Kart numarasına git"><button class="btn small" id="pNext" aria-label="Sonraki kart">›</button><button class="btn small butter" id="pRand">Rastgele</button></div>
-      <div class="stampbar"><div class="rowx"><b>Damgan</b><div class="tcard c0" id="stampPrev"><div class="tgrid"><div class="tcell num on"><span>42</span><i class="stamp" style="--r:-8deg"></i></div></div></div></div><div class="rowx" id="sGlyphs"></div><div class="rowx"><span class="rowx" id="sCols"></span><input id="stampOwn" maxlength="4" placeholder="Abc" aria-label="Kendi damgan: harf ya da emoji"></div></div>
-      <div class="pick-go"><div class="err" id="perr"></div><button class="btn primary big" id="pickGo">Kart #1 ile oyna</button><div class="confirm" id="pickConfirm" hidden><span id="pickText"></span><button class="btn mint" id="pickYes">Evet, bu kartla oyna</button><button class="btn small" id="pickNo">Geri dön</button></div></div>`;
-    root.appendChild(w);
+      <div class="pick-nav"><button class="navb" id="pPrev" aria-label="Önceki kart">‹</button><div class="pick-no"><b id="pNo">#001</b><span id="pState">Boşta</span></div><button class="navb" id="pNext" aria-label="Sonraki kart">›</button></div>
+      <div class="pick-foot"><div class="err" id="perr"></div><div class="foot-row"><button class="btn butter" id="pRand">Rastgele</button><button class="btn primary" id="pickGo">Bu kartı seç</button></div></div>`;
     const sc = $('cards');
     for (let i = 1; i <= CARD_COUNT; i++) { const s = el('div', 'slide'); s.dataset.id = i; s.appendChild(cardEl(i)); sc.appendChild(s); }
-    const label = () => { const id = pickCurrent(), taken = S.taken.includes(id); $('pickGo').textContent = taken ? `Kart #${id} alındı` : `Kart #${id} ile oyna`; $('pickGo').disabled = taken; };
-    sc.addEventListener('scroll', () => { cancelAnimationFrame(pickRaf); pickRaf = requestAnimationFrame(() => { label(); $('pickConfirm').hidden = true; $('pickGo').hidden = false; }); });
+    const label = () => { const id = pickCurrent(), taken = S.taken.includes(id); $('pNo').textContent = '#' + pad3(id); $('pState').textContent = taken ? 'Alındı' : 'Boşta'; $('pState').classList.toggle('bad', taken); $('pickGo').disabled = taken; };
+    sc.addEventListener('scroll', () => { cancelAnimationFrame(pickRaf); pickRaf = requestAnimationFrame(label); });
     buildPick.label = label;
     const free = () => { const f = []; for (let i = 1; i <= CARD_COUNT; i++) if (!S.taken.includes(i)) f.push(i); return f[Math.floor(Math.random() * f.length)] || 1; };
-    requestAnimationFrame(() => { pickGoto(free(), false); label(); });
+    requestAnimationFrame(() => { pickGoto(chosen || free(), false); label(); });
     $('pPrev').onclick = () => pickGoto(pickCurrent() - 1); $('pNext').onclick = () => pickGoto(pickCurrent() + 1); $('pRand').onclick = () => pickGoto(free());
-    $('pJump').oninput = (e) => { const v = +e.target.value; if (v >= 1 && v <= CARD_COUNT) pickGoto(v); };
     sc.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') pickGoto(pickCurrent() - 1); if (e.key === 'ArrowRight') pickGoto(pickCurrent() + 1); });
+    $('pickGo').onclick = () => { chosen = pickCurrent(); pickStep = 2; buildPick(); window.scrollTo(0, 0); };
+  }
+  function buildStamp(w) {
+    buildPick.label = null;
+    w.innerHTML = pickHead(2, 'Damganı seç', 'Çıkan sayılara bu damgayı basacaksın.') + `
+      <div class="stamp-prev" id="stampPrev"></div>
+      <div class="stamp-panel"><div class="sp-h">Şekil</div><div class="sgrid" id="sGlyphs"></div><div class="sp-h">Renk</div><div class="scols" id="sCols"></div>
+        <label class="sp-own"><span>Kendi damgan: harf ya da emoji</span><input id="stampOwn" maxlength="4" placeholder="Abc"></label></div>
+      <div class="pick-foot"><div class="err" id="perr"></div><div class="foot-row"><button class="btn" id="pBack">Geri</button><button class="btn mint" id="pickYes">Kart #${pad3(chosen)} ile oyna</button></div><p class="fine">Kartın ve damgan oyun boyunca değişmez.</p></div>`;
+    const prev = cardEl(chosen, { marks: new Set(makeCard(chosen).nums.filter((_, i) => i % 4 === 1)) }); $('stampPrev').appendChild(prev);
     const bar = () => {
-      const g = $('sGlyphs'); g.innerHTML = ''; GLYPHS.forEach((x) => { const b = el('button', 'sg' + (stamp.g === x ? ' sel' : '')); b.textContent = x; b.setAttribute('aria-label', 'Damga ' + x); b.onclick = () => { $('stampOwn').value = ''; stamp.g = x; bar(); }; g.appendChild(b); });
-      const c = $('sCols'); c.innerHTML = ''; SCOLS.forEach((x) => { const b = el('button', 'sc' + (stamp.c === x ? ' sel' : '')); if (x) b.style.background = x; else b.textContent = 'K'; b.setAttribute('aria-label', x ? 'Damga rengi ' + x : 'Kartın kendi damga rengi'); b.onclick = () => { stamp.c = x; bar(); }; c.appendChild(b); });
-      applyStamp($('stampPrev'), stamp);
+      const g = $('sGlyphs'); g.innerHTML = ''; GLYPHS.forEach((x) => { const b = el('button', 'sg' + (stamp.g === x ? ' sel' : '')); b.textContent = x; b.setAttribute('aria-label', 'Damga ' + x); b.setAttribute('aria-pressed', stamp.g === x ? 'true' : 'false'); b.onclick = () => { $('stampOwn').value = ''; stamp.g = x; bar(); }; g.appendChild(b); });
+      const c = $('sCols'); c.innerHTML = ''; SCOLS.forEach((x) => { const b = el('button', 'sc' + (stamp.c === x ? ' sel' : '')); if (x) b.style.background = x; else b.textContent = 'Oto'; b.setAttribute('aria-label', x ? 'Damga rengi ' + x : 'Kartın kendi damga rengi'); b.setAttribute('aria-pressed', stamp.c === x ? 'true' : 'false'); b.onclick = () => { stamp.c = x; bar(); }; c.appendChild(b); });
+      applyStamp(prev, stamp);
     };
     bar();
     $('stampOwn').oninput = (e) => { const g = Array.from(e.target.value.trim()).slice(0, 2).join(''); if (g) { stamp.g = g; bar(); } };
-    $('pickGo').onclick = () => { chosen = pickCurrent(); $('perr').textContent = ''; $('pickText').textContent = `Kart #${chosen}. Oyun boyunca bu kart ve bu damga seninle, değiştiremezsin.`; $('pickConfirm').hidden = false; $('pickGo').hidden = true; };
-    $('pickNo').onclick = () => { $('pickConfirm').hidden = true; $('pickGo').hidden = false; };
-    $('pickYes').onclick = () => send({ t: 'card', card: chosen, stamp });
+    $('pBack').onclick = () => { pickStep = 1; buildPick(); };
+    $('pickYes').onclick = () => { $('perr').textContent = ''; send({ t: 'card', card: chosen, stamp }); };
   }
   function renderTaken() { const sc = $('cards'); if (!sc) return; for (const s of sc.children) s.classList.toggle('taken', S.taken.includes(+s.dataset.id)); buildPick.label && buildPick.label(); }
 
@@ -493,16 +516,14 @@ function Player(code) {
     const sec = (cls, t, d) => `<div class="rule ${cls}"><b>${t}</b>${d}</div>`;
     let h = `<span class="tag">Oda ${esc(code)} · ${esc(m.name)} · Kart #${pad3(m.card)}</span><h2 style="font-size:1.8rem">Oyun kuralları</h2>`;
     h += sec('', 'Oyun', '1–90 arası toplar çekilir. Kartında olan sayıya dokunup damganı basarsın. Sayıları kimse sesli okumaz, küreyi izle.');
-    if (r.mode === 'klasik') h += sec('', 'Ödüller', `Kartında 1 sırayı ilk dolduran <b>${esc(r.labels[0])}</b>, 2 sırayı ilk dolduran <b>${esc(r.labels[1])}</b>, 5 sırayı da dolduran <b>${esc(r.labels[2])}</b> ödülünü alır. Sıran dolunca bağır; ev sahibi kontrol eder. Yanlış bağırırsan "YALAN!".`);
-    else {
-      h += sec('', 'Paketler', `Bu odada <b>${r.gifts} paket</b> var. 5'i sıra ödülü: 1. paket kartında 1 sırayı ilk dolduranın, sonra 2, 3, 4 ve 5 sırayı (TOMBALA) ilk dolduranın. Sıran dolunca bağır; ev sahibi kontrol eder. Yanlış bağırırsan "YALAN!". Her topta en fazla bir sıra ödülü verilir.`);
-      if (r.golden) h += sec('g', `Altın top (${r.golden} adet)`, '1. paket verildikten sonra küreye girer. Sayı kimin kartındaysa bir paket kazanır.');
-      if (r.thief) h += sec('t', `Hırsız top (${r.thief} adet)`, 'Sayı kimin kartındaysa başka birinin paketini çalar. Çalacak kimse yoksa top küreye geri döner.');
-      if (r.swap) h += sec('s', `Takas topu (${r.swap} adet)`, 'Kartlar oyuncular arasında damgalarıyla birlikte karışır. Damganın şekli sende kalır.');
-      if (r.golden || r.thief) h += sec('', 'Düello', 'Özel topun sayısı birden fazla kişideyse bir tahmin sorusu gelir. 10 saniyede bir sayı yazarsın, doğru cevaba en yakın olan kazanır, eşitlikte yeni soru gelir.');
-      h += sec('', 'Paket seçimi', 'Kazanınca paketini kendi telefonundan seçersin.');
-      h += sec('', 'Bitiş', `${r.gifts} paketin hepsi sahibini bulunca oyun biter.`);
-    }
+    const W = r.pick ? 'paket' : 'ödül';
+    if (r.mode === 'klasik') h += sec('', 'Ödüller', `Kartında 1 sırayı ilk dolduran 1. tombalayı yapar ve <strong>${esc(r.labels[0])}</strong> ödülünü alır. 2 sırayı ilk dolduran <strong>${esc(r.labels[1])}</strong>, 5 sırayı da dolduran <strong>${esc(r.labels[2])}</strong> ödülünü alır. Sıran dolunca bağır; ev sahibi kontrol eder. Yanlış bağırırsan "YALAN!".`);
+    else h += sec('', 'Paketler', `Bu odada <strong>${r.gifts} paket</strong> var. 5'i tombala ödülü: kartında 1 sırayı ilk dolduran 1. tombalayı yapar, sonra sırayla 2, 3, 4 ve 5 sıra. Sıran dolunca bağır; ev sahibi kontrol eder. Yanlış bağırırsan "YALAN!". Her topta en fazla bir tombala verilir.`);
+    if (r.golden) h += sec('g', `Altın top (${r.golden} adet)`, r.pick ? '1. tombaladan sonra küreye girer. Sayı kimin kartındaysa bir paket kazanır.' : `1. tombaladan sonra küreye girer. Sayı kimin kartındaysa <strong>${esc(r.goldLabel)}</strong> kazanır.`);
+    if (r.thief) h += sec('t', `Hırsız top (${r.thief} adet)`, `Sayı kimin kartındaysa başka birinin ${W === 'paket' ? 'paketini çalar' : 'kazandığı ödülü alır'}. Alacak bir şey yoksa top küreye geri döner.`);
+    if (r.swap) h += sec('s', `Takas topu (${r.swap} adet)`, 'Kartlar oyuncular arasında damgalarıyla birlikte karışır. Damganın şekli sende kalır.');
+    if (r.golden || r.thief) h += sec('', 'Düello', 'Özel topun sayısı birden fazla kişideyse bir tahmin sorusu gelir. 10 saniyede bir sayı yazarsın, doğru cevaba en yakın olan kazanır, eşitlikte yeni soru gelir.');
+    if (r.pick) { h += sec('', 'Paket seçimi', 'Kazanınca paketini kendi telefonundan seçersin.'); h += sec('', 'Bitiş', `${r.gifts} paketin hepsi sahibini bulunca oyun biter.`); }
     h += `<label class="accept"><input type="checkbox" id="acc"> Okudum, kabul ediyorum</label><div class="err" id="perr"></div><button class="btn mint big" id="accGo" disabled>Kartıma geç</button>`;
     w.innerHTML = h; root.appendChild(w);
     $('acc').checked = accepted; $('accGo').disabled = !accepted;
@@ -584,11 +605,11 @@ function Player(code) {
   }
   function buildGift(b) {
     const pd = S.pending, steal = pd.kind === 'steal'; if (steal) b.classList.add('dark');
-    b.appendChild(el('div', 'otitle ' + (steal ? 'thief' : 'gold'), steal ? 'PAKET ÇAL!' : 'PAKETİNİ SEÇ!'));
+    b.appendChild(el('div', 'otitle ' + (steal ? 'thief' : 'gold'), steal ? (S.rules.pick ? 'PAKET ÇAL!' : 'ÖDÜL AL!') : 'PAKETİNİ SEÇ!'));
     const c = el('div', 'count'); c.id = 'gCount'; b.appendChild(c);
-    b.appendChild(el('p', '', steal ? 'Başkasının paketlerinden birine dokun.' : 'Sahipsiz paketlerden birine dokun. İçinde ne olduğunu bilmiyorsun.'));
+    b.appendChild(el('p', '', steal ? (S.rules.pick ? 'Başkasının paketlerinden birine dokun.' : 'Başkasının kazandığı ödüllerden birine dokun.') : 'Sahipsiz paketlerden birine dokun. İçinde ne olduğunu bilmiyorsun.'));
     const g = el('div', 'gpick');
-    S.prizes.filter((x) => pd.eligible.includes(x.n)).forEach((x) => { const t = el('button', 'gift g' + ((x.n - 1) % 5), `<b>${x.n}</b>`); t.setAttribute('aria-label', 'Paket ' + x.n); if (x.owner) { const o = el('span', 'own'); o.textContent = nameOf(S, x.owner); o.style.background = colorOf(S, x.owner); t.appendChild(o); } t.onclick = () => { send({ t: 'claim', n: x.n }); Snd.win(); }; g.appendChild(t); });
+    S.prizes.filter((x) => pd.eligible.includes(x.n)).forEach((x) => { const t = el('button', 'gift g' + ((x.n - 1) % 5) + (x.label ? ' label' : ''), x.label ? esc(x.label) : `<b>${x.n}</b>`); t.setAttribute('aria-label', x.label || 'Paket ' + x.n); if (x.owner) { const o = el('span', 'own'); o.textContent = nameOf(S, x.owner); o.style.background = colorOf(S, x.owner); t.appendChild(o); } t.onclick = () => { send({ t: 'claim', n: x.n }); Snd.win(); }; g.appendChild(t); });
     b.appendChild(g);
   }
 }

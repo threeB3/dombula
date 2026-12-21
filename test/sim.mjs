@@ -41,7 +41,7 @@ function play(rules, nPlayers, style) {
     if (s.drawn.length >= 90 && s.phase === 'game' && !s.pending && !s.duel && s.rowPrizes >= s.rules.stages.length) { G.settle(s, now); resolve(); }
   }
   if (s.phase !== 'finished') throw new Error(`game did not finish: drawn ${s.drawn.length} rows ${s.rowPrizes} prizes ${s.prizes.filter(g => g.owner).length}/${s.prizes.length}`);
-  if (!s.prizes.every((g) => g.owner)) throw new Error('unowned prizes at finish');
+  if (!s.prizes.filter((g) => s.rules.pick || g.kind === 'row').every((g) => g.owner)) throw new Error('unowned prizes at finish');
   // görünümde gizli bilgi sızmamalı
   const v = JSON.stringify(G.view(s, { role: 'player', pid: ps[0].id }));
   if (v.includes('"order"') || v.includes('hostToken') || v.includes(ps[1].token)) throw new Error('view leaks secrets');
@@ -53,8 +53,8 @@ for (let i = 1; i <= 100; i++) { const c = G.makeCard(i); if (c.nums.length !== 
 if (sig.size !== 100) throw new Error('duplicate cards');
 const styles = [{}, { lazy: true }, { tie: true }, { silent: true }, { hostPicks: true }, { lazy: true, silent: true }];
 for (let i = 0; i < 600; i++) {
-  const n = 2 + (i % 7), st = styles[i % styles.length];
+  const n = 2 + (i % 24), st = styles[i % styles.length];
   play({ mode: 'parti', gifts: 5 + (i % 12), thief: i % 5, swap: i % 4 }, n, st);
-  if (i % 3 === 0) play({ mode: 'klasik', labels: ['50 TL', '', 'Bulaşık yok'] }, n, st);
+  if (i % 2 === 0) play({ mode: 'klasik', labels: ['50 TL', '', 'Bulaşık yok'], golden: i % 6, thief: i % 5, swap: i % 4 }, n, st);
 }
 console.log('OK', JSON.stringify(stats));

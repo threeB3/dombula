@@ -63,23 +63,28 @@ export const T = { reveal: 3200, revealSpecial: 4200, duelLead: 1800, duel: 1000
 const clampInt = (v, lo, hi, d) => { v = Math.floor(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
 const cleanText = (t, max) => String(t ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
 
-// mode 'parti': 5 sıra ödülü + altın toplar, numaralı paketleri kazanan seçer, hırsız/takas/düello var.
-// mode 'klasik': 1. çinko, 2. çinko, tombala. Özel top yok, ödül basamağa bağlıdır.
+// mode 'parti': 5 basamak + altın toplar; numaralı paketleri kazanan seçer.
+// mode 'klasik': 1., 2. ve 3. tombala; ödül basamağa bağlıdır.
+// Özel toplar (altın, hırsız, takas) iki modda da açılıp kapatılabilir; 0 kapalı demektir.
+export const MAX_PLAYERS = 25;
 export function normalizeRules(input = {}) {
+  const thief = (d) => clampInt(input.thief, 0, 4, d), swap = (d) => clampInt(input.swap, 0, 3, d);
   if (input.mode === 'klasik') {
-    const d = ['1. Çinko', '2. Çinko', 'Tombala'];
+    const d = ['1. Tombala', '2. Tombala', '3. Tombala'];
     const labels = d.map((x, i) => cleanText(input.labels?.[i], 28) || x);
-    return { mode: 'klasik', stages: [1, 2, 5], pick: false, gifts: 3, golden: 0, thief: 0, swap: 0, labels };
+    const golden = clampInt(input.golden, 0, 5, 0);
+    return { mode: 'klasik', stages: [1, 2, 5], pick: false, gifts: 3 + golden, golden, thief: thief(0), swap: swap(0), labels, goldLabel: cleanText(input.goldLabel, 28) || 'Altın top ödülü' };
   }
   const gifts = clampInt(input.gifts, 5, 16, 8);
-  return { mode: 'parti', stages: [1, 2, 3, 4, 5], pick: true, gifts, golden: gifts - 5, thief: clampInt(input.thief, 0, 4, 2), swap: clampInt(input.swap, 0, 3, 1), labels: [] };
+  return { mode: 'parti', stages: [1, 2, 3, 4, 5], pick: true, gifts, golden: gifts - 5, thief: thief(2), swap: swap(1), labels: [] };
 }
 export function newRoom(code, hostToken, rulesInput, now) {
   const rules = normalizeRules(rulesInput);
   return {
     v: 1, code, hostToken, rules, phase: 'lobby', created: now, touched: now,
     players: [],
-    prizes: Array.from({ length: rules.gifts }, (_, i) => ({ n: i + 1, label: rules.labels[i] || '', owner: null })),
+    prizes: Array.from({ length: rules.gifts }, (_, i) => (rules.pick ? { n: i + 1, label: '', owner: null }
+      : { n: i + 1, label: i < 3 ? rules.labels[i] : rules.goldLabel + (rules.golden > 1 ? ' ' + (i - 2) : ''), kind: i < 3 ? 'row' : 'golden', owner: null })),
     rowPrizes: 0, lastPrizeDraw: -1,
     order: [], drawn: [], specials: {}, drawnSpecials: {}, specialsOn: false, thiefLeft: rules.thief, goldenLost: 0,
     revealAt: 0, pending: null, duel: null, duelResult: null, usedQ: [], check: null, checkSeq: 0, ev: null, evSeq: 0,
@@ -97,11 +102,11 @@ const cageEmpty = (s) => s.drawn.length >= 90;
 // ---------- lobi ----------
 export function join(s, name) {
   if (s.phase !== 'lobby') fail('Oyun başladı; odaya katılım kapalı.');
-  if (s.players.length >= 8) fail('Bu oda dolu. En fazla 8 kişi oynayabilir.');
+  if (s.players.length >= MAX_PLAYERS) fail(`Bu oda dolu. En fazla ${MAX_PLAYERS} kişi oynayabilir.`);
   name = cleanText(name, 14); if (!name) fail('Bir ad yaz.');
   if (s.players.some((p) => p.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'))) fail('Bu isim odada kullanılıyor. Başka bir isim dene.');
   const used = new Set(s.players.map((p) => p.color));
-  const p = { id: newToken().slice(0, 10), token: newToken(), name, card: null, status: 'isim', stamp: { g: '●', c: '' }, stamps: [], color: PLAYER_COLORS.find((c) => !used.has(c)) || PLAYER_COLORS[0] };
+  const p = { id: newToken().slice(0, 10), token: newToken(), name, card: null, status: 'isim', stamp: { g: '●', c: '' }, stamps: [], color: PLAYER_COLORS.find((c) => !used.has(c)) || PLAYER_COLORS[s.players.length % PLAYER_COLORS.length] };
   s.players.push(p); emit(s, { type: 'join', pid: p.id });
   return p;
 }
@@ -166,6 +171,12 @@ function rehide(s, type) {
   s.specials[c[0]] = type; return true;
 }
 
+// Paket seçimi olmayan modda altın top ödülü doğrudan verilir.
+function giveGolden(s, pid) {
+  const g = s.prizes.find((x) => x.kind === 'golden' && !x.owner); if (!g) return;
+  g.owner = pid; emit(s, { type: 'award', pid, n: g.n, source: 'golden' });
+}
+
 // ---------- düello ----------
 function pickQuestion(s) {
   let free = QUESTIONS.map((_, i) => i).filter((i) => !s.usedQ.includes(i));
@@ -202,8 +213,9 @@ function resolveDuel(s, now) {
   s.duelResult = { ...base, tie: false, winner, lottery, until: now + T.duelResult };
   const kind = d.type === 'thief' ? 'steal' : 'gift';
   s.duel = null;
-  s.pending = { pid: winner, kind, source: d.type, deadline: now + T.duelResult + T.pick };
   emit(s, { type: 'duel_done', winner });
+  if (d.type === 'golden' && !s.rules.pick) giveGolden(s, winner);
+  else s.pending = { pid: winner, kind, source: d.type, deadline: now + T.duelResult + T.pick };
 }
 export function answer(s, pid, value, now) {
   const d = s.duel; if (!d) fail('Aktif düello yok.');
@@ -231,7 +243,7 @@ export function draw(s, now) {
   const ev = { type: 'draw', n, special };
   if (special === 'golden') {
     const hs = holders(s, n);
-    if (hs.length === 1) s.pending = { pid: hs[0].id, kind: 'gift', source: 'golden', deadline: s.revealAt + T.pick };
+    if (hs.length === 1) { if (s.rules.pick) s.pending = { pid: hs[0].id, kind: 'gift', source: 'golden', deadline: s.revealAt + T.pick }; else giveGolden(s, hs[0].id); }
     else if (hs.length > 1) startDuel(s, 'golden', hs.map((p) => p.id), s.revealAt + T.duelLead);
     else { ev.lost = true; if (!rehide(s, 'golden')) s.goldenLost++; }
   } else if (special === 'thief') {
@@ -252,9 +264,9 @@ export function draw(s, now) {
   return { n, special };
 }
 
-// ---------- çinko kontrol ----------
+// ---------- tombala kontrol ----------
 const TEASE = [
-  (k) => `Yalancı çinko! ${k} sayın eksik. Otur yerine.`, (k) => `Heyecan güzel ama ${k} sayı daha lazım.`,
+  (k) => `Yalancı tombala! ${k} sayın eksik. Otur yerine.`, (k) => `Heyecan güzel ama ${k} sayı daha lazım.`,
   (k) => `Küre seni duydu, güldü geçti. Eksik: ${k}.`, (k) => `Hakem kararı: devam. ${k} sayı eksik.`, (k) => `Gözlük mü lazım? ${k} sayı daha çıkmadı.`,
 ];
 export function check(s, pid, now) {
@@ -273,8 +285,8 @@ export function check(s, pid, now) {
     s.check = { ...base, ok: false, missing, title: 'YALAN!', tease: TEASE[randInt(TEASE.length)](missing) };
     return s.check;
   }
-  const idx = s.rowPrizes, last = idx === stages.length - 1;
-  s.check = { ...base, ok: true, missing: 0, title: last ? 'TOMBALA!' : need === 1 ? 'ÇİNKO!' : `${need} SIRA!` };
+  const idx = s.rowPrizes;
+  s.check = { ...base, ok: true, missing: 0, title: `${idx + 1}. TOMBALA!` };
   s.rowPrizes++; s.lastPrizeDraw = s.drawn.length;
   if (s.rules.pick) s.pending = { pid, kind: 'gift', source: 'row', deadline: now + 6000 + T.pick };
   else { s.prizes[idx].owner = pid; emit(s, { type: 'award', pid, n: s.prizes[idx].n, source: 'row' }); }
@@ -295,7 +307,7 @@ export function claim(s, actor, n, now) {
   if (actor === 'host') { if (now < pd.deadline) fail('Kazanan kendi telefonundan seçecek.'); }
   else if (actor !== pd.pid) fail('Bu seçim sana ait değil.');
   n = Math.floor(Number(n));
-  if (!eligiblePrizes(s).includes(n)) fail(pd.kind === 'steal' ? 'Başkasına ait bir paket seç.' : 'Bu paket alınmış.');
+  if (!eligiblePrizes(s).includes(n)) fail(pd.kind === 'steal' ? 'Başkasına ait bir ödül seç.' : 'Bu paket alınmış.');
   const g = s.prizes.find((x) => x.n === n), from = g.owner;
   g.owner = pd.pid; s.pending = null; s.check = null;
   if (pd.source === 'thief') s.thiefLeft = Math.max(0, s.thiefLeft - 1);
@@ -309,8 +321,10 @@ export function settle(s, now) {
   if (s.phase !== 'game') return;
   if (s.prizes.every((g) => g.owner)) { finish(s, 'all'); return; }
   if (s.pending || s.duel) return;
-  if (!cageEmpty(s) || s.rowPrizes < s.rules.stages.length) return;
-  if (!s.rules.pick) { finish(s, 'cage'); return; }
+  const rowsDone = s.rowPrizes >= s.rules.stages.length;
+  // Paketsiz modda basamaklar bitince, kürede altın top da kalmadıysa oyun biter.
+  if (!s.rules.pick) { if (rowsDone && (cageEmpty(s) || !Object.values(s.specials).includes('golden'))) finish(s, 'cage'); return; }
+  if (!cageEmpty(s) || !rowsDone) return;
   const min = Math.min(...s.players.map((p) => prizeCount(s, p.id)));
   const c = s.players.filter((p) => prizeCount(s, p.id) === min);
   const at = Math.max(now, s.revealAt, s.duelResult?.until || 0) + 1500;

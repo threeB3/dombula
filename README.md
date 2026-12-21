@@ -22,7 +22,7 @@ npm run deploy    # Cloudflare'e yayınla (önce: npx wrangler login)
 ## Oyun modları
 
 - **Hediyeli parti:** 5 sıra ödülü (1, 2, 3, 4, 5 sıra) + altın toplar. Numaralı paketleri kazanan kendi telefonundan seçer. Hırsız top, takas topu ve tahmin düellosu vardır.
-- **Klasik tombala:** 1. çinko, 2. çinko, tombala. Ödül metinlerini ev sahibi yazar.
+- **Klasik tombala:** 1., 2. ve 3. tombala; özel toplar açılıp kapatılabilir. Ödül metinlerini ev sahibi yazar.
 
 ## Yayınlama (Cloudflare)
 
