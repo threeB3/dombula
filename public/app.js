@@ -25,7 +25,11 @@ const Snd = {
   on: store.get('tg.snd') !== '0', ctx: null,
   ensure() { if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); },
   tone(f, d, type = 'sine', vol = 0.15, when = 0, f2) { if (!this.on || !this.ctx) return; try { const t = this.ctx.currentTime + when, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g).connect(this.ctx.destination); o.start(t); o.stop(t + d + 0.02); } catch (e) {} },
-  rattle(dur) { for (let t = 0; t < dur; t += 0.07) this.tone(500 + Math.random() * 900, 0.04, 'square', 0.03, t); },
+  // Tahta/plastik pulların torbada çarpışması: kısa, süzülmüş gürültü tıkırtıları
+  noise() { if (!this.nb) { const n = this.ctx.sampleRate * 0.25, b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; this.nb = b; } return this.nb; },
+  clack(when = 0, vol = 0.2, f = 2600, d = 0.03) { if (!this.on || !this.ctx) return; try { const t = this.ctx.currentTime + when, src = this.ctx.createBufferSource(), bp = this.ctx.createBiquadFilter(), g = this.ctx.createGain(); src.buffer = this.noise(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 3 + Math.random() * 5; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); src.connect(bp).connect(g).connect(this.ctx.destination); src.start(t, Math.random() * 0.2, d + 0.02); } catch (e) {} },
+  rattle(dur) { for (let t = 0; t < dur; t += 0.012 + Math.random() * 0.05) { const k = Math.sin(Math.PI * Math.min(1, t / dur)) * 0.75 + 0.25, low = Math.random() < 0.22; this.clack(t, (low ? 0.2 : 0.11) * k * (0.5 + Math.random() * 0.5), low ? 700 + Math.random() * 600 : 1800 + Math.random() * 3600, low ? 0.05 : 0.018 + Math.random() * 0.02); } },
+  drop() { this.clack(0, 0.3, 900, 0.07); this.clack(0.09, 0.18, 1300, 0.05); this.clack(0.15, 0.1, 1700, 0.04); },
   ding() { this.tone(880, 0.5, 'sine', 0.2); this.tone(1320, 0.6, 'sine', 0.12, 0.08); },
   thud() { this.tone(140, 0.09, 'square', 0.12, 0, 60); },
   tick() { this.tone(700, 0.05, 'square', 0.06); },
@@ -233,7 +237,7 @@ function Setup() {
         const paint = () => { const f = Math.max(1, Math.floor(+fee.value || 0)), u = esc(unit.value.trim() || 'TL'); info.innerHTML = `<b>Paylar</b> 1. Tombala %${pc(20)} · 2. Tombala %${pc(30)} · 3. Tombala %${pc(50)}${R.k.golden ? ` · her altın top %${pc(5)}` : ''}<br>Örnek: 6 kişi oynarsa havuz ${fmt(f * 6)} ${u} olur. Tutarlar en yakın 5'e yuvarlanır. Dombula parayı toplamaz ve tutmaz; yalnızca kimin ne kadar kazandığını hesaplar.`; };
         fee.oninput = () => { R.k.fee = Math.max(1, Math.floor(+fee.value || 0)); paint(); }; unit.oninput = () => { R.k.unit = unit.value; paint(); };
         paint(); p.appendChild(info);
-      } else ['1. Tombala ödülü', '2. Tombala ödülü', '3. Tombala ödülü'].forEach((t, i) => { const row = el('div', 'opt', `<div><b>${t}</b><span>${i === 2 ? 'Kartın 5 sırasını da dolduran.' : `Kartında ${i + 1} sırayı ilk dolduran.`} Ne yazarsan o görünür.</span></div>`); const inp = el('input', 'txt'); inp.maxLength = 28; inp.placeholder = ['Örn. çikolata', 'Örn. bulaşık yok', 'Örn. büyük ödül'][i]; inp.value = R.labels[i]; inp.setAttribute('aria-label', t); inp.oninput = () => { R.labels[i] = inp.value; }; row.appendChild(inp); p.appendChild(row); });
+      } else ['1. Tombala ödülü', '2. Tombala ödülü', '3. Tombala ödülü'].forEach((t, i) => { const row = el('div', 'opt', `<div><b>${t}</b><span>${i === 2 ? 'Kartın 5 sırasını da dolduran.' : `Kartında ${[1, 3][i]} sırayı ilk dolduran.`} Ne yazarsan o görünür.</span></div>`); const inp = el('input', 'txt'); inp.maxLength = 28; inp.placeholder = ['Örn. çikolata', 'Örn. bulaşık yok', 'Örn. büyük ödül'][i]; inp.value = R.labels[i]; inp.setAttribute('aria-label', t); inp.oninput = () => { R.labels[i] = inp.value; }; row.appendChild(inp); p.appendChild(row); });
       special('Altın top', R.k.pool ? 'Sayı kimin kartındaysa havuzdan pay alır. Tutarı sistem hesaplar.' : 'Sayı kimin kartındaysa altın top ödülünü alır. Her top ayrı bir ödüldür.', 15, 'golden', R.k, 1);
       if (R.k.golden && !R.k.pool) { const row = el('div', 'opt', '<div><b>Altın top ödülü</b><span>Ne yazarsan o görünür.</span></div>'); const inp = el('input', 'txt'); inp.maxLength = 28; inp.placeholder = 'Örn. sürpriz'; inp.value = R.goldLabel; inp.setAttribute('aria-label', 'Altın top ödülü'); inp.oninput = () => { R.goldLabel = inp.value; }; row.appendChild(inp); p.appendChild(row); }
       special('Hırsız top', R.k.pool ? 'Sayı kimdeyse başkasının kazandığı bir tombala ödülünün yarısını alır. Adet, toplam çalma sayısıdır.' : 'Sayı kimdeyse başkasının kazandığı ödülü alır. Adet, toplam çalma sayısıdır.', 15, 'thief', R.k, 1);
@@ -281,7 +285,7 @@ function Host(code) {
       const d = ns.lastDraw || { n: ns.drawn[ns.drawn.length - 1], special: null };
       spinning = true; renderCtl(prev); Snd.rattle(1.8);
       await cage.spin(d.n, d.special);
-      spinning = false; if (d.special) Snd.special(); else Snd.ding();
+      spinning = false; Snd.drop(); if (d.special) Snd.special(); else Snd.ding();
     }
   });
   net = connect(code, token, { state: (s) => { if (!s.host) { net.close(); message('Ev sahibi oturumu geçersiz', 'Bu tarayıcıdaki ev sahibi anahtarı bu odayla eşleşmiyor.'); return; } pump.push(s); }, error: (m) => toast(m.m), status: (ok) => { online = ok; const o = $('offline'); if (o) o.hidden = ok; } });
@@ -449,7 +453,7 @@ function Host(code) {
       else if (key.startsWith('duel')) buildDuel(b, now);
       else if (key === 'dres') { b.classList.add('mint'); b.append(el('div', 'otitle ok', 'DÜELLO SONUCU'), el('div', '', duelResultHtml(s, s.duelResult))); }
     }
-    if (s.duel && $('dCount')) { const d = s.duel, left = Math.ceil(((now < d.startsAt ? d.startsAt : d.endsAt) - now) / 1000); const txt = now < d.startsAt ? `${Math.max(0, left)}` : `${Math.max(0, left)} sn`; if ($('dCount').textContent !== txt) { $('dCount').textContent = txt; if (now >= d.startsAt && left > 0) Snd.tick(); } }
+    if (s.duel && $('dCount')) { const d = s.duel, left = Math.ceil(((now < d.startsAt ? d.startsAt : d.endsAt) - now) / 1000); const txt = now < d.startsAt ? `${Math.max(0, left)}` : `${Math.max(0, left)} sn`; if ($('dCount').textContent !== txt) { $('dCount').textContent = txt; if (now >= d.startsAt && left > 0 && left <= 10) Snd.tick(); } }
   }
   function buildDuel(b, now) {
     const d = S.duel; b.classList.add(d.type === 'thief' ? 'dark' : 'obox');
@@ -592,13 +596,13 @@ function Player(code) {
     let h = `<span class="tag">Oda ${esc(code)} · ${esc(m.name)} · Kart #${pad3(m.card)}</span><h2 style="font-size:1.8rem">Oyun kuralları</h2>`;
     h += sec('', 'Oyun', '1–90 arası toplar çekilir. Kartında olan sayıya dokunup damganı basarsın. Sayıları kimse sesli okumaz, küreyi izle.');
     const W = r.pick ? 'paket' : 'ödül';
-    if (r.pool) h += sec('', 'Ödül havuzu', `Kart başı <strong>${fmt(r.pool.fee)} ${esc(r.pool.unit)}</strong>. Havuz, bu ücret ile oyuncu sayısının çarpımıdır. Paylar: 1. tombala (1 sıra) %${String(r.shares.rows[0]).replace('.', ',')}, 2. tombala (2 sıra) %${String(r.shares.rows[1]).replace('.', ',')}, 3. tombala (5 sıra) %${String(r.shares.rows[2]).replace('.', ',')}. Sıran dolunca bağır; ev sahibi kontrol eder. Yanlış bağırırsan "YALAN!". Dombula parayı toplamaz ve tutmaz; ödemeyi masa kendi arasında yapar.`);
-    else if (r.mode === 'klasik') h += sec('', 'Ödüller', `Kartında 1 sırayı ilk dolduran 1. tombalayı yapar ve <strong>${esc(r.labels[0])}</strong> ödülünü alır. 2 sırayı ilk dolduran <strong>${esc(r.labels[1])}</strong>, 5 sırayı da dolduran <strong>${esc(r.labels[2])}</strong> ödülünü alır. Sıran dolunca bağır; ev sahibi kontrol eder. Yanlış bağırırsan "YALAN!".`);
+    if (r.pool) h += sec('', 'Ödül havuzu', `Kart başı <strong>${fmt(r.pool.fee)} ${esc(r.pool.unit)}</strong>. Havuz, bu ücret ile oyuncu sayısının çarpımıdır. Paylar: 1. tombala (1 sıra) %${String(r.shares.rows[0]).replace('.', ',')}, 2. tombala (3 sıra) %${String(r.shares.rows[1]).replace('.', ',')}, 3. tombala (5 sıra) %${String(r.shares.rows[2]).replace('.', ',')}. Sıran dolunca bağır; ev sahibi kontrol eder. Yanlış bağırırsan "YALAN!". Dombula parayı toplamaz ve tutmaz; ödemeyi masa kendi arasında yapar.`);
+    else if (r.mode === 'klasik') h += sec('', 'Ödüller', `Kartında 1 sırayı ilk dolduran 1. tombalayı yapar ve <strong>${esc(r.labels[0])}</strong> ödülünü alır. 3 sırayı ilk dolduran <strong>${esc(r.labels[1])}</strong>, 5 sırayı da dolduran <strong>${esc(r.labels[2])}</strong> ödülünü alır. Sıran dolunca bağır; ev sahibi kontrol eder. Yanlış bağırırsan "YALAN!".`);
     else h += sec('', 'Paketler', `Bu odada <strong>${r.gifts} paket</strong> var. 5'i tombala ödülü: kartında 1 sırayı ilk dolduran 1. tombalayı yapar, sonra sırayla 2, 3, 4 ve 5 sıra. Sıran dolunca bağır; ev sahibi kontrol eder. Yanlış bağırırsan "YALAN!". Her topta en fazla bir tombala verilir.`);
     if (r.golden) h += sec('g', `Altın top (${r.golden} adet)`, r.pick ? '1. tombaladan sonra küreye girer. Sayı kimin kartındaysa bir paket kazanır.' : r.pool ? `1. tombaladan sonra küreye girer. Sayı kimin kartındaysa havuzdan %${String(r.shares.golden).replace('.', ',')} pay alır.` : `1. tombaladan sonra küreye girer. Sayı kimin kartındaysa <strong>${esc(r.goldLabel)}</strong> kazanır.`);
     if (r.thief) h += sec('t', `Hırsız top (${r.thief} adet)`, `Sayı kimin kartındaysa başka birinin ${W === 'paket' ? 'paketini çalar' : r.pool ? 'kazandığı tombala ödülünün yarısını alır' : 'kazandığı ödülü alır'}. Alacak bir şey yoksa top küreye geri döner.`);
     if (r.swap) h += sec('s', `Takas topu (${r.swap} adet)`, 'Kartlar oyuncular arasında damgalarıyla birlikte karışır. Damganın şekli sende kalır.');
-    if (r.golden || r.thief) h += sec('', 'Düello', 'Özel topun sayısı birden fazla kişideyse bir tahmin sorusu gelir. 10 saniyede bir sayı yazarsın, doğru cevaba en yakın olan kazanır, eşitlikte yeni soru gelir.');
+    if (r.golden || r.thief) h += sec('', 'Düello', 'Özel topun sayısı birden fazla kişideyse bir tahmin sorusu gelir. 30 saniyede bir sayı yazarsın, doğru cevaba en yakın olan kazanır, eşitlikte yeni soru gelir.');
     if (r.pick) { h += sec('', 'Paket seçimi', 'Kazanınca paketini kendi telefonundan seçersin.'); h += sec('', 'Bitiş', `${r.gifts} paketin hepsi sahibini bulunca oyun biter.`); }
     h += `<label class="accept"><input type="checkbox" id="acc"> Okudum, kabul ediyorum</label><div class="err" id="perr"></div><button class="btn mint big" id="accGo" disabled>Kartıma geç</button>`;
     w.innerHTML = h; root.appendChild(w);

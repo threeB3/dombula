@@ -57,7 +57,7 @@ export const QUESTIONS = [
 ];
 
 // ---------- süreler (ms) ----------
-export const T = { reveal: 3200, revealSpecial: 4200, duelLead: 1800, duel: 10000, duelGap: 3500, duelResult: 6000, pick: 60000 };
+export const T = { reveal: 3200, revealSpecial: 4200, duelLead: 1800, duel: 30000, duelGap: 3500, duelResult: 6000, pick: 60000 };
 
 // ---------- oda ----------
 const clampInt = (v, lo, hi, d) => { v = Math.floor(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
@@ -79,7 +79,7 @@ export function normalizeRules(input = {}) {
     const pool = fee ? { fee, unit: cleanText(input.unit, 6) || 'TL' } : null;
     const labels = d.map((x, i) => (pool ? x : cleanText(input.labels?.[i], 28) || x));
     const W = POOL_W.reduce((a, b) => a + b, 0) + POOL_GOLD * golden, pct = (w) => Math.round(w * 1000 / W) / 10;
-    return { mode: 'klasik', stages: [1, 2, 5], pick: false, gifts: 3 + golden, golden, thief: clampInt(input.thief, 0, 15, 0), swap: clampInt(input.swap, 0, 15, 0), labels,
+    return { mode: 'klasik', stages: [1, 3, 5], pick: false, gifts: 3 + golden, golden, thief: clampInt(input.thief, 0, 15, 0), swap: clampInt(input.swap, 0, 15, 0), labels,
       goldLabel: pool ? 'Altın top' : cleanText(input.goldLabel, 28) || 'Altın top ödülü', pool, shares: pool ? { rows: POOL_W.map(pct), golden: pct(POOL_GOLD) } : null };
   }
   const gifts = clampInt(input.gifts, 5, 16, 8);
